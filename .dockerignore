@@ -1,0 +1,12 @@
+.git
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/*.log
+**/coverage
+backups
+docs
+.codex
+.agents
+.DS_Store

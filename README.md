@@ -1,0 +1,116 @@
+# Zartash Secure Client Service Portal
+
+JavaScript MERN monorepo with server-enforced organisation isolation. A responsive React/Vite/Ant Design workspace serves client and platform-admin journeys.
+
+## Setup
+
+Use Node.js 20.19+ (Node 22 recommended), npm 10+, and MongoDB Atlas. A local MongoDB **replica set** is also suitable; standalone MongoDB does not support the ticket/audit transactions.
+
+```bash
+npm ci
+```
+
+For a new checkout only, copy `apps/api/.env.example` to `apps/api/.env` and `apps/web/.env.example` to `apps/web/.env`. Preserve existing environment files and credentials.
+
+Configure Atlas network access for your application host and use a least-privilege database user. Store the connection URI in `MONGODB_URI`; URL-encode special characters in URI credentials. Never print the URI or commit environment files.
+
+| API variable           | Requirement                                                                              |
+| ---------------------- | ---------------------------------------------------------------------------------------- |
+| `MONGODB_URI`          | Atlas URI including the application database; replica-set transactions required          |
+| `SESSION_SECRET`       | Unique random secret, at least 32 characters                                             |
+| `PORT`                 | API port; defaults to 4000                                                               |
+| `WEB_ORIGIN`           | Exact frontend origin, without trailing slash or path; defaults to http://localhost:5173 |
+| `NODE_ENV`             | `development` locally, `production` when deployed                                        |
+| `COOKIE_SECURE`        | `false` for local HTTP; must be `true` in production                                     |
+| `TRUST_PROXY`          | `true` only behind the trusted single reverse-proxy hop                                  |
+| `SEED_ADMIN_PASSWORD`  | Required only for seeding; unique value, 12+ characters, at most 72 UTF-8 bytes          |
+| `SEED_CLIENT_PASSWORD` | Required only for seeding; same constraints                                              |
+
+Frontend `VITE_API_URL` defaults to `/api`. Vite variables are public build-time settings: never put credentials in them.
+
+```bash
+# Writes synthetic demo records to the configured database; run deliberately.
+npm run seed
+npm run dev
+```
+
+Frontend: http://localhost:5173. API: http://localhost:4000/api. Health: http://localhost:4000/api/health. Vite proxies `/api` to port 4000; update its target if changing the API port.
+
+Seed accounts: `admin@zartash.demo`, `client.a@zartash.demo`, `client.b@zartash.demo`. Passwords come from the seed variables. Repeat seeding preserves existing passwords, roles, names, organisations and activation state. Changing seed variables does not reset existing passwords. The seed is intended for a demo database, runs sequentially, and can be rerun after a partial failure; it is not a production migration or a concurrent seeding tool.
+
+## Structure and behavior
+
+- `apps/api/src/app.js`: Express assembly, security headers, Mongo-backed HTTP-only sessions, CSRF checks and route mounting.
+- `apps/api/src/routes/`: authentication, admin directories, ticket and dashboard endpoints.
+- `apps/api/src/middleware/`: current-user loading and sanitized error responses.
+- `apps/api/src/security.js`: strict input validation and server-side authorization/tenant scope.
+- `apps/api/src/models.js`: Mongoose schemas and indexes.
+- `apps/api/src/services/`: atomic ticket/audit changes and insert-only demo seeding.
+- `apps/web/src/routes/`: central React Router DOM route tree, login route, authentication guard and role guard.
+- `apps/web/src/auth/`: shared session provider and `useAuth` hook.
+- `apps/web/src/layouts/PortalLayout.jsx`: authenticated shell with nested route outlets.
+- `apps/web/src/api.js`: shared Axios instance for all HTTP calls, including session credentials and 401 handling.
+- `apps/web/src/pages/`: dashboards, request listing, creation and detail.
+- `apps/web/src/components/`: responsive shell, login, business selector, request table, charts and shared states.
+- `apps/web/src/business/`: per-tab admin business context and scoped query URLs.
+- `apps/web/src/design/`: shared Ant Design theme and page/metric/empty-state primitives.
+- `apps/api/test/`, `apps/web/test/`: integration, configuration and DOM component tests.
+- `docs/`: product scope, architectural decisions, operations and verification evidence.
+
+Clients register a separate company workspace, create/view tickets and add public comments within their own organisation. Platform admins see all organisations and can assign active admins, change status and add public or internal notes. Only admins see internal notes. Statuses are `open`, `in_progress`, `resolved`, `closed`; any admin transition is allowed. Platform admins can provision companies with secure activation invitations and receive persisted real-time notifications for client tickets/comments. Password reset, attachments and general user administration remain outside scope.
+
+Tenant identity always comes from the current authenticated database user. Ticket creation/status/assignment and their audit entries commit together in a MongoDB transaction. Transaction retries preserve history for concurrent ticket changes. Sessions regenerate at login, expire after 12 hours, and recheck active users and roles on protected requests. The browser clears tenant caches when sessions expire or users sign out. Anonymous users are redirected to `/login`; successful login restores the requested path, query string and fragment. Authenticated visits to `/login` and unknown routes redirect to the overview. Client-only ticket creation has a dedicated role guard; API authorization remains authoritative.
+
+## Checks
+
+```bash
+npm run format
+npm run format:check
+npm run lint
+npm test
+npm run build
+```
+
+API tests use a disposable local MongoDB replica set and synthetic credentials, independently of `.env` and Atlas. The first run may download a MongoDB binary; tests require permission to start local processes/listeners. Frontend tests use jsdom and mocked API responses; these do not replace a real-browser walkthrough. Build output is `apps/web/dist`.
+
+CI runs `npm ci`, formatting, lint, build and both test suites. The lockfile is included for reproducible installs. `npm run start -w apps/api` starts the production API; serve the frontend build separately.
+
+## Deployment and remaining work
+
+Use a same-origin HTTPS reverse proxy for the frontend and `/api`. Set `NODE_ENV=production`, `COOKIE_SECURE=true`, and an exact HTTPS `WEB_ORIGIN`. Set `TRUST_PROXY=true` only when the single-hop proxy topology is controlled; a different topology needs explicit configuration review. MongoDB must allow transactions and session TTL indexes.
+
+The CSRF policy combines exact Origin checks, JSON-only writes, Fetch Metadata rejection and SameSite=Lax cookies. It targets same-origin browser deployment; alternative cross-origin/cookie arrangements require review and potentially synchronizer tokens. Login limits are per process and IP, counting failed attempts; multiple instances need a shared limiter or ingress protection.
+
+Chrome desktop and 390px mobile workflows have been verified against disposable data. Remaining work includes broader cross-browser/assistive-technology review, HTTPS staging verification, backup/restore evidence, monitoring, CI verification on GitHub and demo seeding approval for the configured Atlas database. The frontend build currently emits a large-chunk advisory; optimize bundles when performance requirements are defined. Startup and request errors intentionally suppress raw driver messages to avoid leaking credentials; production diagnostics need a reviewed redacted logger.
+
+Read [verification evidence](docs/VERIFICATION.md), [architecture](docs/ARCHITECTURE.md), [operations](docs/OPERATIONS.md) and [product scope](docs/PRODUCT.md).
+
+## Confidentiality and ownership
+
+Confirm repository access, confidentiality, permitted use and IP transfer with Zartash before sharing source or granting access. This workspace currently has no Git metadata; ignore rules alone cannot establish whether secrets were tracked elsewhere.
+
+## Workspace design and business filtering
+
+The portal uses an ink/teal design with a responsive navigation drawer, profile menu, contextual request tables and dashboard charts. The client dashboard stays within the authenticated company. Admins choose **All Clients** or a database organisation in the header. The choice persists across navigation/reloads in per-tab session storage, is cleared on identity changes, and resets queue filters when changed. Business-specific queries use separate cache keys and never reuse a previous company's placeholder data.
+
+The request queue supports server-side title/reference search, status/priority filters, admin assignee filters, sorting and 20-row pagination. Search accepts literal title text, the full MongoDB ID, or the displayed `ZT-` reference suffix. Short references are navigation aids, not guaranteed globally unique identifiers; search can return more than one matching suffix. Priority sorting follows urgent → high → medium → low. Title sorting is A–Z. The company selector applies to both lists and dashboard aggregations; direct ticket detail URLs remain available to authorized platform admins across businesses.
+
+Dashboard charts use real `byStatus`, `byPriority` and admin-only `byBusiness` counts. Lightweight SVG/CSS charts retain textual labels/counts without an additional chart library. They show empty states when there is no data. No response-time, SLA, trend or notification data is invented.
+
+Read [the UX audit and plan](docs/UI_UX_AUDIT.md) and [the design system](docs/DESIGN_SYSTEM.md). For the final verification record and remaining deployment limits, see [verification](docs/VERIFICATION.md).
+
+## Registration, company invitations and notifications
+
+- `/register` creates a separate company and its initial client account; `/activate` accepts a single-use invitation. Email ownership is explicitly unverified.
+- Platform admins have a Clients page with search, client/ticket counts, creation and pending invitation resend. Existing accounts/passwords are preserved.
+- Admins receive persisted notifications for client tickets and public comments. The header bell shows unread counts, supports individual/all reads and navigates to the matching ticket. Offline notifications return after login; repeated socket hints do not append duplicates.
+- Socket.IO shares the existing session and checks active admin roles. The same Node HTTP server serves `/api` and `/socket.io`; the Vite proxy includes WebSocket support. Production must proxy both paths.
+- Clients can comment only on their company's tickets. Internal notes remain admin-only. Conversations display author roles and timestamps, while status/assignment activity remains in the history.
+
+For local invitation testing, explicitly set `DEV_ACTIVATION_LINKS=true` in your API environment and restart the API. This exposes single-use links only to authenticated admins in development and is never honored in production. For production invitations configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, optional `SMTP_USER`/`SMTP_PASSWORD`, `MAIL_FROM`, and an HTTPS `WEB_ORIGIN`. With no delivery configuration, admin company creation returns 503 before writing records. Existing environment files were not changed. `VITE_SOCKET_PATH` defaults to `/socket.io`.
+
+Read [account policies, API endpoints, socket events, indexes and deployment trade-offs](docs/ACCOUNTS_NOTIFICATIONS.md). Real SMTP delivery and deployed socket/proxy behavior require environment verification. Tests use fake delivery and disposable MongoDB; no customer emails or live Atlas seed data are generated.
+
+## Admin terminology
+
+The admin interface calls customer organisations **Clients** and their individual accounts **Users**. Navigation, creation/invitation messages, the client context selector and dashboard/table labels follow this convention. Public registration retains “Company name”. The existing `/companies` page/API paths, `companyName` payload field, organisation models, saved records and tenant authorization remain compatible; this is a display terminology change.

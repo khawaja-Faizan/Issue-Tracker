@@ -1,0 +1,124 @@
+# Cleanup and verification — 2026-11-12
+
+## Scope and environment
+
+Inspected `AGENTS.md`, `README.md`, all documentation, workspace manifests, frontend/backend sources, schemas, seed script, CI and environment variable names. Implementation was authorized by the subsequent phased cleanup request. JavaScript MERN architecture, collection layout, business scope and the existing Ant Design layout were preserved.
+
+Node.js v20.19.6 and npm 10.8.2 were available. Missing formatting/frontend test dependencies were installed. A lockfile was generated and maintained. This workspace has no `.git` directory: tracked-file status, commit history, existing secret history and hosted CI execution cannot be verified.
+
+API and frontend environment files exist. Their variable names match their examples, all required values are present, the session secret meets the minimum length, seed passwords meet the minimum length, and no example secret/password placeholders were detected. Values were never displayed. Existing `.env` files were preserved. These checks establish configuration presence, not credential entropy or permission to seed.
+
+## Functional and security fixes
+
+- Ticket creation, status and assignment now commit their activity entry in the same transaction. Injected audit failures roll back ticket writes. Concurrent status changes retry against the current ticket and preserve actual transitions. Repeated identical status/assignment requests do not create duplicate activities.
+- Client tenant membership is required in the user schema and missing membership fails closed in API scope construction. Company-scoped listing, direct IDs, dashboards and query-parameter forgery are covered. Internal notes remain server-filtered.
+- Session identity is reloaded from active database users. Login rotates its ID; logout destroys the stored session. Responses carry `Cache-Control: no-store`.
+- CSRF checks enforce exact trusted origins, JSON write requests and rejection of cross-site Fetch Metadata. SameSite=Lax/HTTP-only cookies and the existing CORS/header controls remain. Failed login attempts are throttled per IP; successful logins no longer exhaust the failure budget. Each application instance owns its limiter, avoiding cross-test counter leakage.
+- Raw driver/parser errors and request URLs/bodies are excluded from logs. Malformed JSON and oversized bodies receive sanitized 400/413 errors. Startup validates required settings and production HTTPS/cookies; shutdown drains HTTP before closing database clients.
+- Seed account writes use insert-only updates, preserving existing credentials, roles and activation state. Seed passwords reject placeholders and bcrypt-truncated inputs. Existing demo identities with incompatible roles/tenants are rejected before sample ticket creation.
+- Frontend cache invalidation now includes recent requests and dashboards. Session cleanup cancels pending requests and removes tenant caches while retaining the active session observer; destroying that observer previously left the signed-in screen stale.
+- Failed logout retains the signed-in screen and shows the failure. Session lookup failures and recent-ticket/assignee errors are surfaced. Pending status/assignment controls are disabled.
+
+## Files changed and reasons
+
+| Paths                                                                               | Changes                                                                                                                                                        |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `package.json`, workspace `package.json` files, `package-lock.json`                 | Formatting/test commands, Node requirements, reproducible dependencies; patched Vitest, Zod and React Router; removed unused cookie-parser/morgan dependencies |
+| `.prettierrc.json`, `.prettierignore`, `.github/workflows/ci.yml`                   | Consistent formatting, private/generated-file exclusions and CI formatting check                                                                               |
+| `apps/api/src/app.js`                                                               | Focused Express assembly and security/session configuration                                                                                                    |
+| `apps/api/src/routes/{auth,admin,tickets}.js`                                       | Extracted authentication, directories, tickets and dashboard HTTP handlers                                                                                     |
+| `apps/api/src/middleware/{session,errors}.js`                                       | Current-user loading and sanitized HTTP errors                                                                                                                 |
+| `apps/api/src/security.js`, `models.js`, `config.js`, `server.js`                   | Fail-closed tenant scopes, CSRF/input/schema validation, startup checks and graceful shutdown                                                                  |
+| `apps/api/src/services/{tickets,seed}.js`, `scripts/seed.js`                        | Transactional audit writes and credential-preserving synthetic seeding                                                                                         |
+| `apps/api/test/{portal,config}.test.js`                                             | Integration/security/seed/concurrency/rollback tests and configuration checks                                                                                  |
+| `apps/api/.env.example`                                                             | Blank secret/password placeholders and replica-set local URI example                                                                                           |
+| `apps/web/src/App.jsx`, `api.js`, `session.js`                                      | Protected flow, session cleanup, request cancellation and error handling                                                                                       |
+| `apps/web/src/components/{Login,Shell,TicketTable,shared}.jsx`                      | Focused reusable components extracted from App                                                                                                                 |
+| `apps/web/src/pages/{Dashboard,Tickets,NewTicket,TicketDetail}.jsx`                 | Existing pages extracted with cache/loading/error fixes                                                                                                        |
+| `apps/web/test/{portal.test.jsx,setup.js}`, `vitest.config.js`, `eslint.config.js`  | DOM regression coverage and React Hooks linting                                                                                                                |
+| `README.md`, `AGENTS.md`, `docs/{ARCHITECTURE,OPERATIONS,DELIVERY,VERIFICATION}.md` | Accurate setup, architecture decisions, conventions, verification and deployment limits                                                                        |
+| Remaining JS/JSX/CSS/HTML/config/docs files                                         | Prettier formatting only, including `main.jsx`, `style.css`, Vite/API test configs, API ESLint config and existing product/roadmap/delivery-plan docs          |
+
+Comments/JSDoc explain tenant authorization, session rotation/revocation, internal visibility, compound indexes, transaction retries, safe logging, seed preservation and cache cleanup. No UI redesign or TypeScript was introduced.
+
+## Executed verification
+
+- `npm run format:check`: passed.
+- `npm run lint`: passed across API and frontend, including test files.
+- `npm test`: passed, 32 tests total: 21 API/configuration and 11 frontend tests.
+- `npm run build`: passed. Vite reports the existing large-chunk advisory; main JavaScript is approximately 1.15 MB (366 KB gzip).
+- `npm audit --json`: zero reported vulnerabilities after dependency updates. This is advisory metadata at verification time, not a guarantee of security.
+- Real Atlas connection and database ping: passed with automatic collection/index creation disabled. No customer records were queried, no seed was run, and no application writes were performed on Atlas.
+- Disposable MongoDB replica-set integration: verifies login/logout, role restrictions, tenant isolation, internal visibility, assignment/status/notes, dashboard/listing/pagination, persisted data, invalid requests, throttling, revocation, atomic rollback, concurrency and repeatable seed credential preservation.
+- Disposable startup smoke: real seed command and API process start, health, Vite startup/module compilation/history fallback, proxy login, seeded ticket retrieval, logout and graceful API shutdown passed. All spawned processes and the disposable database were stopped.
+- Invalid startup configuration smoke: rejected before connection, returned exit code 1 and sanitized output.
+
+Sandbox restrictions initially blocked Atlas DNS access and local MongoDB listeners. Retrying the authorized checks with network/listener permissions succeeded. Baseline API tests then exposed shared limiter failures; those were fixed. Frontend testing exposed the cache observer bug; it was fixed. Ant Design DOM tests use a five-second asynchronous wait budget for layout effects.
+
+Frontend tests run in jsdom with mocked API responses. Startup/proxy checks use real HTTP but do not render a browser. No real-browser/mobile or deployed HTTPS walkthrough is claimed.
+
+## Top five remaining risks and next steps
+
+1. **Deployment topology:** validate exact HTTPS origin, cookie delivery, proxy trust and production history fallback in staging. Cross-origin deployments need a fresh CORS/CSRF/cookie review.
+2. **Live database verification:** Atlas ping proves connectivity only. Obtain explicit approval before demo seeding or other live writes; verify transaction/session privileges in that environment. No secrets are currently missing.
+3. **Operational readiness:** hosting, alerting, redacted production diagnostics and a demonstrated backup restore are still pending. `RESTORE_EVIDENCE.md` remains unperformed.
+4. **Browser and performance coverage:** perform real-browser/mobile flows, including session expiry and direct URLs. Address the bundle-size advisory once performance targets are defined.
+5. **Delivery and scaling:** initialize/reconnect Git carefully, verify ignored secrets before committing, run CI on the hosted repository, and provide shared/edge login throttling before multiple API instances. Account provisioning/reset remains outside the current MVP.
+
+Configured Atlas seed status: **not executed**. Synthetic seeding and repeat preservation: **verified only on disposable MongoDB**. No credentials were overwritten and no destructive live database operation was performed.
+
+## Routing and Axios follow-up
+
+Routing now uses a dedicated React Router DOM tree in `apps/web/src/routes/AppRoutes.jsx`, with `ProtectedRoute`, `RoleRoute` and `LoginRoute`. Session state moved to `auth/AuthProvider.jsx`/`useAuth`; the authenticated shell moved to `layouts/PortalLayout.jsx` with `Outlet`. `App.jsx` only composes the provider and route tree, and `main.jsx` retains the single browser router.
+
+The dedicated `/login` route restores protected ticket paths, query strings and fragments after sign-in. A single declarative redirect prevents competing navigation during session updates. Anonymous requests, client-only creation, authenticated login visits and unknown URLs have regression coverage. Frontend role guards supplement the existing server authorization.
+
+HTTP transport continues to use the shared Axios client (`apps/web/src/api.js`) throughout the frontend. Added adapter-based tests verify the configured base URL, JSON headers, session credentials and 401 handling without issuing network requests. React Query continues to manage cached server state.
+
+Changed files: `App.jsx`; new `auth/{AuthContext.js,AuthProvider.jsx,useAuth.js}`, `routes/{AppRoutes,ProtectedRoute,RoleRoute,LoginRoute}.jsx`, and `layouts/PortalLayout.jsx`; expanded `test/portal.test.jsx`; new `test/api.test.js`; updated README, AGENTS and architecture/verification documentation. No backend or environment-file changes were needed for this follow-up.
+
+Follow-up verification: formatting, lint and production build passed; `npm test` passed all **38 tests** (21 API/configuration and 17 frontend). The existing Vite large-chunk advisory remains.
+
+## Code-comment follow-up
+
+Expanded comments/JSDoc across 18 API/frontend source files, including security, session middleware, ticket/auth routes, Express assembly, models, transactional ticket services, App, Axios, authentication state, route guards, dashboard and ticket pages. Comments explain the source of trusted identity, company-scoped query filters, direct-URL checks, count isolation, internal-note exclusion, middleware ordering, cookie/session lifecycle, transaction retry constraints, route redirects and cache invalidation.
+
+The comments distinguish same-company ticket sharing from cross-company isolation and explain that frontend guards do not replace API authorization. Existing CSRF comments now accurately describe JSON enforcement on all write requests. No executable behavior or configuration changed: a parsed syntax-tree comparison of all 18 files confirmed that differences are limited to comments/formatting. Existing regression tests are used instead of adding tests for prose.
+
+Comment-update verification: formatting, lint and production build passed; all 38 existing tests passed (21 API/configuration and 17 frontend). The unchanged bundle-size advisory remains.
+
+## Product-design implementation
+
+Implemented the audit/plan in `UI_UX_AUDIT.md` and the token/component system in `DESIGN_SYSTEM.md`. Redesigned login, navigation, client/admin dashboards, request queues, creation and detail/activity pages. Added `design/{theme.js,DesignProvider.jsx,primitives.jsx}`, `business/{BusinessContext.js,BusinessProvider.jsx,useBusiness.js}`, `components/{BusinessSelector,DashboardCharts}.jsx` and the validated backend query service `services/ticketQueries.js`. Updated the existing pages/components, session context reset, API ticket/dashboard routes, regression tests, README and architectural/contributor conventions.
+
+Backend additions preserve existing endpoint response fields and write behavior. Optional admin organisation/assignee filters are validated; client versions are discarded before tenant scope is constructed. Search, status/priority filters, sorting and pagination run on the server. Dashboard facets apply company scope before grouping and expose business names/counts only to admins. The charts use actual API data and include text equivalents; no chart/animation runtime dependency was added.
+
+Browser verification uses installed Chrome through a temporary Playwright tool outside the application dependencies, a local Vite/API preview and an isolated synthetic MongoDB replica set. It never uses the configured Atlas database. The initial local MongoDB startup timed out; the disposable preview subsequently started with a longer launch allowance. Real-browser checks found and fixed a reduced-motion Ant Design popup state issue and a search-debounce pagination reset. Accessible names were made explicit on icon-bearing submission buttons. The preview is stopped after verification.
+
+Known limits: production HTTPS/cookie topology, live Atlas write privileges and real backup restoration are still unverified. Formal screen-reader/assistive-technology review is pending; browser checks cover keyboard-enabled controls, reduced-motion behavior, responsive rendering and overflow. Literal substring/ObjectId suffix search and deep offset pagination should be revisited for large datasets. Short displayed references can collide, so detail routes still use full MongoDB IDs. The existing bundle-size advisory remains; route/vendor bundle optimization is future performance work. Business context is per tab rather than shareable in the URL, and direct admin ticket links retain their existing cross-business authorization.
+
+Chrome workflow verification passed for real dashboard totals; business selection, scoped charts and cross-page persistence; reference search; empty-filter states and filter reset; server pagination; admin status/assignment/public/internal activity; client public-only history and read-only controls; forged client organisation queries; request creation; desktop and 390px mobile layouts; navigation drawer, profile sign-out, mobile business switching and reduced-motion controls. No browser page errors were observed and checked pages had no horizontal overflow. The screenshots in `docs/screenshots/` contain disposable synthetic data only; counts reflect the database at each capture, not production metrics.
+
+Browser evidence: [admin overview](screenshots/admin-overview.png), [admin queue](screenshots/admin-queue.png), [admin detail](screenshots/admin-detail.png), [client overview](screenshots/client-overview.png), [request form](screenshots/create-request.png), [mobile client queue](screenshots/client-queue-mobile.png), [mobile business context](screenshots/admin-business-mobile.png).
+
+Final product-design checks: `npm run format:check`, `npm run lint` and `npm run build` passed. `npm test` passed all **49 tests**: 26 API/configuration and 23 frontend tests. The frontend DOM suites run sequentially to reduce memory contention, with an eight-second asynchronous DOM wait for Ant Design layout work. The large-chunk build advisory remains (about 1.18 MB JavaScript / 378 KB gzip). The task-owned API/Vite preview and disposable MongoDB replica set were shut down successfully. No live Atlas data was seeded or modified.
+
+## Accounts, conversations and persisted notifications
+
+Implemented the stages in `ACCOUNT_NOTIFICATIONS_PLAN.md`. The complete policy, API/event contracts, indexes and configuration requirements are in `ACCOUNTS_NOTIFICATIONS.md`. The established JavaScript MERN architecture, session cookies, tenant scope, design tokens and admin-only internal notes remain in place.
+
+Changed/added backend files: `models.js` (normalized company key, account flags, activity role snapshots, Notification and AccountActivation), `app.js`/`server.js` (shared session middleware and HTTP/Socket.IO lifecycle), `routes/{auth,companies,notifications,tickets}.js`, `services/{accounts,activationDelivery,comments,notifications,tickets,seed}.js`, `realtime/notifications.js`, `security.js` and API tests. Company-route guards are endpoint-scoped; integration testing caught an initial middleware placement that intercepted client ticket routes, and the regression suite verified its correction.
+
+Changed/added frontend files: `pages/{Register,ActivateAccount,Companies,TicketDetail}.jsx`, `components/{AccountForm,AccountLayout,Login,Shell}.jsx`, `notifications/NotificationBell.jsx`, route configuration/LoginRoute, Vite socket proxy configuration, CSS and frontend tests. Notification events invalidate persisted query data and affected conversations, not append duplicate payloads. Existing API/UI regression tests remain, and jsdom test cleanup clears per-test query caches and singleton messages; component tests disable animation while real-browser checks exercise the actual design provider.
+
+Dependency manifests/lockfile add Socket.IO, its browser/test client and Nodemailer. `.env.example` files list SMTP/dev-invitation/socket-path settings; existing `.env` credentials were preserved. README, AGENTS, product/operations notes and architectural decisions document the new authorized scope and trade-offs.
+
+Chrome end-to-end verification passed for offline unread recovery and mark-all-read; an actual WebSocket notification frame after a client-created ticket; clicking the notification into the correct full ticket ID; client comments refreshing the connected admin's conversation; company creation and refreshed business selection; development invitation activation at 390px and subsequent client-only login; public self-registration and login; and no browser page errors. Screenshots use disposable synthetic data only: [notification drawer](screenshots/notifications.png), [conversation](screenshots/conversation.png), [registration](screenshots/registration.png). Activation links/tokens were not captured in screenshots.
+
+No real SMTP messages were sent. Invitation tests inject fake delivery and browser verification uses explicitly enabled development links on an isolated replica set. No production email-ownership verification is claimed, no existing passwords were reset and no live customer provisioning/seed/migration was run. Production SMTP delivery, HTTPS socket/proxy topology, multi-node adapters, notification retention and durable mail/outbox retries remain deployment work.
+
+Final account/notification verification: `npm test` passed **78 tests** (46 API/configuration/socket and 32 frontend), including existing workflows plus registration validation/duplicates/role injection/concurrent writes, activation replay/expiry/rotation/delivery failure, disabled-account safeguards, client comment isolation, internal-note privacy, notification ownership/read state/persistence/rollback, socket authentication/Origin/reconnect/logout/revocation, form navigation, selector refresh and duplicate-resistant notification UI. `npm run format:check`, `npm run lint` and `npm run build` passed. `npm audit` reported zero advisories for the installed dependency tree. The build retains its large-chunk advisory (about 1.26 MB JavaScript / 402 KB gzip). The task-owned disposable preview and database were stopped after browser verification. Live SMTP delivery and production hosting remain unverified.
+
+## Admin client terminology
+
+Updated admin navigation/breadcrumbs, the management page and invitation feedback, context selector, dashboard chart/captions and request metadata/table labels to Client/Clients. Account counts are labelled Users to avoid confusing client organisations with individual accounts. Admin contact forms use Client name while public registration retains Company name. Tests assert both vocabularies and retain the existing company-shaped API payload/cache keys. No database names, records, API routes, authentication or authorization rules were changed.

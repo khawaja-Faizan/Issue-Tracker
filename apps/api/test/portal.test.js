@@ -1,0 +1,630 @@
+import {
+  beforeAll,
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  it,
+  expect,
+  vi,
+} from 'vitest';
+import request from 'supertest';
+import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import MongoStore from 'connect-mongo';
+import { seedDemo } from '../src/services/seed.js';
+import { createApp } from '../src/app.js';
+import {
+  Organisation,
+  User,
+  Ticket,
+  TicketActivity,
+  Notification,
+  AccountActivation,
+} from '../src/models.js';
+let mongod, store, app, admin, clientA, clientB, orgA, orgB;
+const secret = 'test-session-secret-is-long-enough-123456789';
+async function login(email) {
+  const agent = request.agent(app);
+  const res = await agent
+    .post('/api/auth/login')
+    .send({ email, password: 'TestPassword123!' });
+  expect(res.status).toBe(200);
+  return agent;
+}
+beforeAll(async () => {
+  mongod = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+  await mongoose.connect(mongod.getUri());
+  await Promise.all([
+    Organisation.init(),
+    User.init(),
+    Ticket.init(),
+    TicketActivity.init(),
+    Notification.init(),
+    AccountActivation.init(),
+  ]);
+}, 90000);
+afterAll(async () => {
+  await mongoose.disconnect();
+  await mongod?.stop();
+});
+afterEach(async () => {
+  await store?.close();
+});
+beforeEach(async () => {
+  store = MongoStore.create({ mongoUrl: mongod.getUri() });
+  app = createApp({
+    mongoUri: mongod.getUri(),
+    sessionSecret: secret,
+    sessionStore: store,
+  });
+  await Promise.all([
+    TicketActivity.deleteMany({}),
+    Notification.deleteMany({}),
+    AccountActivation.deleteMany({}),
+    Ticket.deleteMany({}),
+    User.deleteMany({}),
+    Organisation.deleteMany({}),
+  ]);
+  orgA = await Organisation.create({ name: 'Company A' });
+  orgB = await Organisation.create({ name: 'Company B' });
+  const hash = await bcrypt.hash('TestPassword123!', 8);
+  await User.create([
+    {
+      name: 'Admin',
+      email: 'admin@test.local',
+      role: 'platform_admin',
+      passwordHash: hash,
+    },
+    {
+      name: 'Client A',
+      email: 'a@test.local',
+      role: 'client_user',
+      organisationId: orgA._id,
+      passwordHash: hash,
+    },
+    {
+      name: 'Client B',
+      email: 'b@test.local',
+      role: 'client_user',
+      organisationId: orgB._id,
+      passwordHash: hash,
+    },
+  ]);
+  admin = await login('admin@test.local');
+  clientA = await login('a@test.local');
+  clientB = await login('b@test.local');
+});
+describe('secure service portal', () => {
+  it('requires login', async () => {
+    expect((await request(app).get('/api/tickets')).status).toBe(401);
+  });
+  it('client creates ticket scoped to own company and cannot forge organisationId', async () => {
+    const forged = await clientA.post('/api/tickets').send({
+      title: 'Valid title',
+      description: 'Valid description',
+      priority: 'high',
+      organisationId: String(orgB._id),
+    });
+    expect(forged.status).toBe(400);
+    const created = await clientA.post('/api/tickets').send({
+      title: 'Valid title',
+      description: 'Valid description',
+      priority: 'high',
+    });
+    expect(created.status).toBe(201);
+    expect(String(created.body.ticket.organisationId)).toBe(String(orgA._id));
+  });
+  it('blocks cross-company listing, detail and dashboard leakage', async () => {
+    const created = await clientA.post('/api/tickets').send({
+      title: 'Company A ticket',
+      description: 'Sensitive company A content',
+      priority: 'high',
+    });
+    const id = created.body.ticket._id;
+    const list = await clientB.get('/api/tickets');
+    expect(list.body.tickets).toHaveLength(0);
+    expect((await clientB.get(`/api/tickets/${id}`)).status).toBe(404);
+    expect((await clientB.get('/api/dashboard')).body.total).toBe(0);
+    expect((await clientA.get(`/api/tickets/${id}`)).status).toBe(200);
+    expect((await admin.get(`/api/tickets/${id}`)).status).toBe(200);
+  });
+  it('restricts client status updates, assignment and notes', async () => {
+    const created = await clientA
+      .post('/api/tickets')
+      .send({ title: 'Request example', description: 'A valid description' });
+    const id = created.body.ticket._id;
+    expect(
+      (
+        await clientA
+          .patch(`/api/tickets/${id}/status`)
+          .send({ status: 'closed' })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await clientA
+          .post(`/api/tickets/${id}/notes`)
+          .send({ message: 'Attack' })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await clientA
+          .patch(`/api/tickets/${id}/assign`)
+          .send({ userId: String(orgB._id) })
+      ).status,
+    ).toBe(403);
+  });
+  it('admin updates ticket and adds public and internal notes; client sees only public notes', async () => {
+    const created = await clientA
+      .post('/api/tickets')
+      .send({ title: 'A request', description: 'Detailed issue description' });
+    const id = created.body.ticket._id;
+    expect(
+      (
+        await admin
+          .patch(`/api/tickets/${id}/status`)
+          .send({ status: 'in_progress' })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await admin
+          .post(`/api/tickets/${id}/notes`)
+          .send({ message: 'Customer update', visibility: 'public' })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await admin
+          .post(`/api/tickets/${id}/notes`)
+          .send({ message: 'Private admin only', visibility: 'internal' })
+      ).status,
+    ).toBe(201);
+    const client = await clientA.get(`/api/tickets/${id}`);
+    expect(
+      client.body.activities.some((x) => x.message === 'Customer update'),
+    ).toBe(true);
+    expect(
+      client.body.activities.some((x) => x.message === 'Private admin only'),
+    ).toBe(false);
+    expect(
+      (await admin.get(`/api/tickets/${id}`)).body.activities,
+    ).toHaveLength(4);
+  });
+  it('prevents cross-origin mutations', async () => {
+    const res = await clientA
+      .post('/api/tickets')
+      .set('Origin', 'https://evil.example')
+      .send({ title: 'Malicious title', description: 'Malicious description' });
+    expect(res.status).toBe(403);
+  });
+});
+
+// These checks run against a disposable replica set, never the configured Atlas database.
+describe('authentication, validation and persistence', () => {
+  it('rejects invalid credentials and limits failed login attempts', async () => {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const response = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'missing@test.local', password: 'wrong' });
+      expect(response.status).toBe(401);
+    }
+    expect(
+      (
+        await request(app)
+          .post('/api/auth/login')
+          .send({ email: 'missing@test.local', password: 'wrong' })
+      ).status,
+    ).toBe(429);
+  });
+  it('logs out and invalidates the persisted session', async () => {
+    expect((await clientA.get('/api/auth/me')).body.user.email).toBe(
+      'a@test.local',
+    );
+    const response = await clientA.post('/api/auth/logout').send({});
+    expect(response.status).toBe(200);
+    expect(response.headers['set-cookie'][0]).toContain(
+      'Expires=Thu, 01 Jan 1970',
+    );
+    expect((await clientA.get('/api/auth/me')).status).toBe(401);
+    expect((await clientA.get('/api/tickets')).status).toBe(401);
+  });
+  it('rotates session cookies on login and never returns password hashes', async () => {
+    const agent = request.agent(app);
+    const first = await agent
+      .post('/api/auth/login')
+      .send({ email: 'a@test.local', password: 'TestPassword123!' });
+    const second = await agent
+      .post('/api/auth/login')
+      .send({ email: 'a@test.local', password: 'TestPassword123!' });
+    expect(first.headers['set-cookie'][0]).not.toBe(
+      second.headers['set-cookie'][0],
+    );
+    expect(first.headers['set-cookie'][0]).toContain('HttpOnly');
+    expect(first.headers['set-cookie'][0]).toContain('SameSite=Lax');
+    expect(first.body.user.passwordHash).toBeUndefined();
+    expect((await agent.get('/api/auth/me')).headers['cache-control']).toBe(
+      'no-store',
+    );
+  });
+  it('revokes sessions when the account is disabled', async () => {
+    await User.updateOne(
+      { email: 'a@test.local' },
+      { $set: { active: false } },
+    );
+    expect((await clientA.get('/api/tickets')).status).toBe(401);
+  });
+  it('fails closed for a client account without an organisation', async () => {
+    await User.collection.updateOne(
+      { email: 'a@test.local' },
+      { $set: { organisationId: null } },
+    );
+    expect((await clientA.get('/api/tickets')).status).toBe(403);
+    expect((await clientA.get('/api/dashboard')).status).toBe(403);
+    expect(
+      (
+        await clientA
+          .post('/api/tickets')
+          .send({ title: 'Valid title', description: 'Valid description' })
+      ).status,
+    ).toBe(403);
+  });
+  it('restricts admin directories and creation privileges', async () => {
+    expect((await clientA.get('/api/organisations')).status).toBe(403);
+    expect((await clientA.get('/api/users/assignees')).status).toBe(403);
+    expect(
+      (
+        await admin
+          .post('/api/tickets')
+          .send({ title: 'Valid title', description: 'Valid description' })
+      ).status,
+    ).toBe(403);
+    expect(
+      (await admin.get('/api/organisations')).body.organisations,
+    ).toHaveLength(2);
+  });
+  it('validates bodies, IDs, filters and JSON without echoing request bodies', async () => {
+    expect(
+      (
+        await clientA
+          .post('/api/tickets')
+          .send({ title: ' ', description: 'tiny' })
+      ).status,
+    ).toBe(400);
+    expect((await clientA.get('/api/tickets/invalid-id')).status).toBe(404);
+    expect(
+      (await clientA.get(`/api/tickets/${new mongoose.Types.ObjectId()}`))
+        .status,
+    ).toBe(404);
+    expect((await clientA.get('/api/tickets?status=invalid')).status).toBe(400);
+    const malformed = await clientA
+      .post('/api/tickets')
+      .set('Content-Type', 'application/json')
+      .send('{"secret":"private-value",');
+    expect(malformed.status).toBe(400);
+    expect(malformed.body.error).toBe('Invalid JSON body');
+    expect(
+      (
+        await clientA
+          .post('/api/tickets')
+          .send({ title: 'Title', description: 'x'.repeat(40000) })
+      ).status,
+    ).toBe(413);
+  });
+  it('rejects simple content types and cross-site metadata', async () => {
+    expect(
+      (await clientA.post('/api/auth/logout').type('form').send({})).status,
+    ).toBe(403);
+    expect(
+      (
+        await clientA
+          .post('/api/auth/logout')
+          .set('Sec-Fetch-Site', 'cross-site')
+          .send({})
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await clientA
+          .post('/api/auth/logout')
+          .set('Origin', 'http://localhost:5173')
+          .send({})
+      ).status,
+    ).toBe(200);
+  });
+  it('persists assignments and complete public audit history; rejects client assignees', async () => {
+    const created = await clientA.post('/api/tickets').send({
+      title: 'Assignment request',
+      description: 'Details for assignment',
+    });
+    const id = created.body.ticket._id;
+    const user = await User.findOne({ role: 'platform_admin' });
+    const client = await User.findOne({ email: 'b@test.local' });
+    expect(
+      (
+        await admin
+          .patch(`/api/tickets/${id}/assign`)
+          .send({ userId: String(client._id) })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await admin
+          .patch(`/api/tickets/${id}/assign`)
+          .send({ userId: String(user._id) })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await admin
+          .patch(`/api/tickets/${id}/assign`)
+          .send({ userId: String(user._id) })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await admin
+          .patch(`/api/tickets/${id}/status`)
+          .send({ status: 'resolved' })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await admin
+          .patch(`/api/tickets/${id}/status`)
+          .send({ status: 'resolved' })
+      ).status,
+    ).toBe(200);
+    const saved = await Ticket.findById(id);
+    expect(String(saved.assignedTo)).toBe(String(user._id));
+    expect(saved.status).toBe('resolved');
+    const detail = await clientA.get(`/api/tickets/${id}`);
+    expect(detail.body.activities.map((a) => a.type)).toEqual([
+      'created',
+      'assigned',
+      'status_changed',
+    ]);
+    expect(detail.body.activities[2]).toMatchObject({
+      from: 'open',
+      to: 'resolved',
+    });
+    expect((await clientA.get('/api/dashboard')).body.byStatus.resolved).toBe(
+      1,
+    );
+    expect(
+      (await clientB.get(`/api/tickets?organisationId=${orgA._id}`)).body
+        .tickets,
+    ).toHaveLength(0);
+  });
+  it('rolls back ticket creation and status changes when audit persistence fails', async () => {
+    const created = await clientA
+      .post('/api/tickets')
+      .send({ title: 'Rollback request', description: 'Details for rollback' });
+    const id = created.body.ticket._id;
+    const spy = vi
+      .spyOn(TicketActivity, 'create')
+      .mockRejectedValue(new Error('Simulated audit failure'));
+    try {
+      expect(
+        (
+          await admin
+            .patch(`/api/tickets/${id}/status`)
+            .send({ status: 'closed' })
+        ).status,
+      ).toBe(500);
+      expect((await Ticket.findById(id)).status).toBe('open');
+      expect(
+        (
+          await clientA.post('/api/tickets').send({
+            title: 'Should roll back',
+            description: 'No partial ticket should remain',
+          })
+        ).status,
+      ).toBe(500);
+      expect(await Ticket.countDocuments()).toBe(1);
+      expect(await TicketActivity.countDocuments()).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+  it('filters and paginates only the authenticated organisation', async () => {
+    const user = await User.findOne({ email: 'a@test.local' });
+    await Ticket.insertMany(
+      Array.from({ length: 21 }, (_, index) => ({
+        organisationId: orgA._id,
+        createdBy: user._id,
+        title: `Request ${index}`,
+        description: 'Test details',
+        status: 'open',
+      })),
+    );
+    const page = await clientA.get('/api/tickets?page=2&status=open');
+    expect(page.body).toMatchObject({ total: 21, page: 2, pages: 2 });
+    expect(page.body.tickets).toHaveLength(1);
+    expect(
+      (await clientB.get('/api/tickets?page=2&status=open')).body.total,
+    ).toBe(0);
+  });
+});
+
+it('seeds repeatably without resetting existing passwords or activation state', async () => {
+  const passwords = {
+    adminPassword: 'DemoTestAdminPass123!',
+    clientPassword: 'DemoTestClientPass123!',
+  };
+  await seedDemo(passwords);
+  const user = await User.findOne({ email: 'client.a@zartash.demo' }).select(
+    '+passwordHash',
+  );
+  expect(
+    await bcrypt.compare(passwords.clientPassword, user.passwordHash),
+  ).toBe(true);
+  await User.updateOne(
+    { _id: user._id },
+    { $set: { active: false, name: 'Preserved name' } },
+  );
+  await seedDemo({
+    adminPassword: 'ChangedAdminPassword123!',
+    clientPassword: 'ChangedClientPassword123!',
+  });
+  const preserved = await User.findById(user._id).select('+passwordHash');
+  expect(preserved.passwordHash).toBe(user.passwordHash);
+  expect(preserved.active).toBe(false);
+  expect(preserved.name).toBe('Preserved name');
+  expect(await Ticket.countDocuments()).toBe(3);
+  expect(await TicketActivity.countDocuments()).toBe(3);
+  expect(await User.countDocuments({ email: /@zartash\.demo$/ })).toBe(3);
+});
+it('retries concurrent status writes and preserves each actual transition', async () => {
+  const created = await clientA.post('/api/tickets').send({
+    title: 'Concurrent updates',
+    description: 'Two administrators update the same ticket',
+  });
+  const id = created.body.ticket._id;
+  const responses = await Promise.all(
+    ['in_progress', 'resolved'].map((status) =>
+      admin.patch(`/api/tickets/${id}/status`).send({ status }),
+    ),
+  );
+  expect(responses.map((response) => response.status)).toEqual([200, 200]);
+  const changes = await TicketActivity.find({
+    ticketId: id,
+    type: 'status_changed',
+  })
+    .sort({ createdAt: 1, _id: 1 })
+    .lean();
+  expect(changes).toHaveLength(2);
+  expect(changes[0].from).toBe('open');
+  expect(changes[1].from).toBe(changes[0].to);
+  expect((await Ticket.findById(id)).status).toBe(changes[1].to);
+});
+
+describe('business context and queue filters', () => {
+  async function fixtures() {
+    const a = await User.findOne({ email: 'a@test.local' });
+    const b = await User.findOne({ email: 'b@test.local' });
+    const operator = await User.findOne({ role: 'platform_admin' });
+    const rows = await Ticket.create([
+      {
+        organisationId: orgA._id,
+        createdBy: a._id,
+        title: 'Access report',
+        description: 'Report issue',
+        priority: 'urgent',
+        status: 'open',
+        assignedTo: operator._id,
+      },
+      {
+        organisationId: orgA._id,
+        createdBy: a._id,
+        title: 'Billing question',
+        description: 'Billing issue',
+        priority: 'low',
+        status: 'resolved',
+      },
+      {
+        organisationId: orgB._id,
+        createdBy: b._id,
+        title: 'Access portal',
+        description: 'Portal issue',
+        priority: 'high',
+        status: 'in_progress',
+      },
+    ]);
+    return { rows, operator };
+  }
+  it('scopes admin lists and every chart to the selected business', async () => {
+    await fixtures();
+    const list = await admin.get(`/api/tickets?organisationId=${orgA._id}`);
+    expect(list.body.total).toBe(2);
+    expect(
+      list.body.tickets.every(
+        (ticket) => ticket.organisationId._id === String(orgA._id),
+      ),
+    ).toBe(true);
+    const dashboard = await admin.get(
+      `/api/dashboard?organisationId=${orgB._id}`,
+    );
+    expect(dashboard.body).toMatchObject({
+      total: 1,
+      byStatus: { in_progress: 1, open: 0 },
+      byPriority: { high: 1, urgent: 0 },
+    });
+    expect(dashboard.body.byBusiness).toHaveLength(1);
+    expect(dashboard.body.byBusiness[0].name).toBe('Company B');
+    const all = await admin.get('/api/dashboard');
+    expect(all.body.total).toBe(3);
+    expect(all.body.byBusiness).toHaveLength(2);
+  });
+  it('ignores forged client context for lists, counts, charts and direct IDs', async () => {
+    const { rows } = await fixtures();
+    const list = await clientA.get(`/api/tickets?organisationId=${orgB._id}`);
+    expect(list.body.total).toBe(2);
+    const dashboard = await clientA.get(
+      `/api/dashboard?organisationId=${orgB._id}`,
+    );
+    expect(dashboard.body.total).toBe(2);
+    expect(dashboard.body.byPriority.high).toBe(0);
+    expect(dashboard.body.byBusiness).toBeUndefined();
+    expect((await clientA.get(`/api/tickets/${rows[2]._id}`)).status).toBe(404);
+    expect((await clientA.get('/api/organisations')).status).toBe(403);
+  });
+  it('validates admin organisation IDs and returns empty data for a business without tickets', async () => {
+    expect((await admin.get('/api/tickets?organisationId=bad')).status).toBe(
+      400,
+    );
+    expect((await admin.get('/api/dashboard?organisationId=bad')).status).toBe(
+      400,
+    );
+    const company = await Organisation.create({ name: 'Empty business' });
+    expect(
+      (await admin.get(`/api/dashboard?organisationId=${company._id}`)).body
+        .total,
+    ).toBe(0);
+    expect(
+      (await admin.get(`/api/tickets?organisationId=${company._id}`)).body
+        .tickets,
+    ).toEqual([]);
+  });
+  it('combines literal title/ID search, priority, status and admin assignee filters', async () => {
+    const { rows, operator } = await fixtures();
+    const query = `organisationId=${orgA._id}&search=Access&status=open&priority=urgent&assignee=${operator._id}`;
+    expect((await admin.get(`/api/tickets?${query}`)).body.total).toBe(1);
+    expect(
+      (
+        await clientA.get(
+          `/api/tickets?search=ZT-${String(rows[0]._id).slice(-6)}`,
+        )
+      ).body.total,
+    ).toBe(1);
+    expect(
+      (await clientB.get(`/api/tickets?search=${rows[0]._id}`)).body.total,
+    ).toBe(0);
+    expect((await admin.get('/api/tickets?search=%2E%2A')).body.total).toBe(0);
+    expect(
+      (await admin.get('/api/tickets?assignee=unassigned')).body.total,
+    ).toBe(2);
+    expect((await admin.get('/api/tickets?priority=invalid')).status).toBe(400);
+    expect((await admin.get('/api/tickets?assignee=invalid')).status).toBe(400);
+    expect((await admin.get('/api/tickets?sort=invalid')).status).toBe(400);
+    expect((await admin.get('/api/tickets?page=-1')).status).toBe(400);
+  });
+  it('sorts title and semantic priority on the server', async () => {
+    await fixtures();
+    const sorted = await admin.get('/api/tickets?sort=priority');
+    expect(sorted.body.tickets.map((ticket) => ticket.priority)).toEqual([
+      'urgent',
+      'high',
+      'low',
+    ]);
+    const alphabetic = await admin.get('/api/tickets?sort=title');
+    expect(alphabetic.body.tickets.map((ticket) => ticket.title)).toEqual([
+      'Access portal',
+      'Access report',
+      'Billing question',
+    ]);
+  });
+});
