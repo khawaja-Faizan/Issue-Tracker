@@ -122,3 +122,9 @@ Final account/notification verification: `npm test` passed **78 tests** (46 API/
 ## Admin client terminology
 
 Updated admin navigation/breadcrumbs, the management page and invitation feedback, context selector, dashboard chart/captions and request metadata/table labels to Client/Clients. Account counts are labelled Users to avoid confusing client organisations with individual accounts. Admin contact forms use Client name while public registration retains Company name. Tests assert both vocabularies and retain the existing company-shaped API payload/cache keys. No database names, records, API routes, authentication or authorization rules were changed.
+
+## CI critical-workflow smoke checks — 17 November 2026
+
+Added `apps/api/test/smoke.test.js`, the root/API `test:smoke` commands and a separate GitHub Actions job named **Login, ticket and company smoke tests**. The three explicit checks cover successful admin/client login with restored sessions; ticket persistence, ownership, initial history, notification and retrieval; and admin company provisioning with a pending client, activation record, fake invitation handoff and refreshed directories. Tests use disposable MongoDB and synthetic data, with no Atlas writes or real email delivery. README and AGENTS document the command and verification boundaries.
+
+Executed locally: `npm run test:smoke` passed all **3** checks; the full API suite passed **53** tests. Formatting, lint and production build passed. The existing large JavaScript chunk advisory remains. The full `npm test` command passed **89 tests**: 53 API and 36 frontend. The new GitHub job has not been pushed or observed running remotely; no browser/deployed verification is claimed for this CI change.

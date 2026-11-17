@@ -114,3 +114,19 @@ Read [account policies, API endpoints, socket events, indexes and deployment tra
 ## Admin terminology
 
 The admin interface calls customer organisations **Clients** and their individual accounts **Users**. Navigation, creation/invitation messages, the client context selector and dashboard/table labels follow this convention. Public registration retains “Company name”. The existing `/companies` page/API paths, `companyName` payload field, organisation models, saved records and tenant authorization remain compatible; this is a display terminology change.
+
+## CI critical-workflow checks
+
+GitHub Actions includes a separate **Login, ticket and company smoke tests** job on every push and pull request. Run the same checks locally with:
+
+```bash
+npm run test:smoke
+```
+
+The three API integration checks verify:
+
+- Successful admin/client login, an HTTP-only session cookie and identity restored on the next request.
+- Successful ticket creation, persisted company/creator ownership, initial activity, an admin notification and retrieval through the API. “Job creation” refers to ticket creation in this portal.
+- Successful admin company/client creation, a pending initial client account, an activation record, invitation handoff and updated company/business-selector directories.
+
+The suite runs the real Express routes and Mongoose operations against a disposable MongoDB replica set. It injects a fake invitation sender, never sends real email and never uses the configured Atlas database. No GitHub database or email secrets are required. These tests also run as part of `npm test`; the dedicated job provides a separately visible check. They verify API workflows, not browser interaction or a deployed environment. Existing authorization, tenant-isolation and validation tests remain in the full test suite.

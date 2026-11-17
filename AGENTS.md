@@ -58,3 +58,9 @@ The initial inspect-only instruction above applies to an initial review. Explici
 - Notification APIs must always derive recipient ownership from `req.user`. Read operations are idempotent; socket hints invalidate query data instead of appending duplicate records.
 - Company-route guards must be scoped to their own endpoints so they cannot intercept ordinary client ticket routes. Client comments use company scope, message-only schemas and public visibility; internal note access stays admin-only.
 - New accounts and sockets must preserve the established design system, accessible loading/error states, pending submission locks and query invalidation for newly created businesses.
+
+## CI workflow conventions
+
+- Keep `npm run test:smoke` as the explicit critical-workflow check for successful login, client ticket creation and admin company provisioning. The GitHub smoke job is separate for visibility; `npm test` also includes these tests.
+- Smoke checks must use real API routes, cookie-backed sessions and disposable MongoDB persistence. Use synthetic fixtures and injected invitation delivery; never require Atlas credentials, real SMTP, seed passwords or deployment secrets in CI.
+- Keep the distinction between API smoke tests, browser checks and deployed verification explicit in documentation and handover reports.

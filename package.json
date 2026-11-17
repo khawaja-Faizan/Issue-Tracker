@@ -14,7 +14,8 @@
     "seed": "npm run seed -w apps/api",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "start": "npm run start -w apps/api"
+    "start": "npm run start -w apps/api",
+    "test:smoke": "npm run test:smoke -w apps/api"
   },
   "devDependencies": {
     "concurrently": "^9.2.0",
