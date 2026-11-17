@@ -1,9 +1,23 @@
+import { z } from 'zod';
 import bcrypt from 'bcryptjs';
 import { Organisation, User, Ticket } from '../models.js';
 import { createTicket } from './tickets.js';
 
 /** Add synthetic demo records without resetting any existing accounts. */
-export async function seedDemo({ adminPassword, clientPassword }) {
+export async function seedDemo({
+  adminPassword,
+  clientPassword,
+  adminEmail = 'admin@zartash.demo',
+  clientAEmail = 'client.a@zartash.demo',
+  clientBEmail = 'client.b@zartash.demo',
+}) {
+  // Validate all identities before any writes; normalized duplicates cannot share roles/tenants.
+  const result = z
+    .array(z.string().trim().toLowerCase().email().max(254))
+    .safeParse([adminEmail, clientAEmail, clientBEmail]);
+  if (!result.success || new Set(result.data).size !== 3)
+    throw new Error('Seed emails must be valid and distinct');
+  [adminEmail, clientAEmail, clientBEmail] = result.data;
   for (const password of [adminPassword, clientPassword]) {
     if (
       typeof password !== 'string' ||
@@ -28,25 +42,13 @@ export async function seedDemo({ adminPassword, clientPassword }) {
   const people = [
     [
       'Platform Administrator',
-      'admin@zartash.demo',
+      adminEmail,
       'platform_admin',
       null,
       adminPassword,
     ],
-    [
-      'Company A User',
-      'client.a@zartash.demo',
-      'client_user',
-      a._id,
-      clientPassword,
-    ],
-    [
-      'Company B User',
-      'client.b@zartash.demo',
-      'client_user',
-      b._id,
-      clientPassword,
-    ],
+    ['Company A User', clientAEmail, 'client_user', a._id, clientPassword],
+    ['Company B User', clientBEmail, 'client_user', b._id, clientPassword],
   ];
   const users = [];
   for (const [name, email, role, organisationId, password] of people) {

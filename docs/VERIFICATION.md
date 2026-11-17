@@ -164,3 +164,9 @@ Added a shared image picker to client and admin-board request creation, compatib
 Executed only focused attachment suites: **5 API tests and 3 frontend tests passed**, using disposable MongoDB and synthetic files. Covered three-image upload, normalized WebP reads and metadata stripping, admin/own-company access, cross-company/anonymous/wrong-ticket rejection, invalid/spoofed/oversized/excess files, trusted-Origin and strict tenant validation, board upload and JSON compatibility, transaction rollback, picker/removal, multipart construction and authenticated blob cleanup. The first multi-image test caught Mongoose's ordered-insert requirement for multiple documents in a transaction; corrected with ordered writes and the focused API suite passed afterward. Lint and changed-source formatting checks passed.
 
 Following the owner's preference to avoid costly repeat checks, the full regression suite, production build, Docker build and real-browser walkthrough were not rerun for this increment. Those remain release checks. Existing credentials, Atlas/customer data and seed values were not read or modified; no new storage account or environment setting is required.
+
+## Configurable seed identities — 17 November 2026
+
+Added optional `SEED_ADMIN_EMAIL`, `SEED_CLIENT_A_EMAIL` and `SEED_CLIENT_B_EMAIL` to seed configuration, retaining existing development defaults. Emails normalize and validate as distinct before writes; insert-only seeding preserves existing identities/passwords and never renames accounts. Updated the example environment, CLI feedback, README and AGENTS. No actual environment file or Atlas records were changed.
+
+Executed only the focused seed tests: **3 passed, 31 unrelated tests skipped**. Changed-source ESLint and formatting passed. The full suite/build were not rerun; staging/development seeding was not performed.

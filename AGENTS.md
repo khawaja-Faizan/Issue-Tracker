@@ -86,3 +86,5 @@ The initial inspect-only instruction above applies to an initial review. Explici
 - Require a trusted Origin for multipart creation, authorize before parsing, validate actual decoded raster content and preserve strict body schemas. Do not trust MIME/filenames, expose bytes in JSON or retain EXIF metadata.
 - Use the shared multipart helper and authenticated Axios blob viewer; revoke object URLs when no longer used. Keep client and admin board creation compatible with existing JSON payloads.
 - The owner's latest verification preference overrides the earlier blanket check rule for incremental changes: run relevant tests and changed-source lint/format checks; reserve the full suite/build/browser sweep for a release or changes that warrant them. Record exactly which checks ran.
+
+- Seed identities may be configured using `SEED_ADMIN_EMAIL`, `SEED_CLIENT_A_EMAIL` and `SEED_CLIENT_B_EMAIL`. Preserve development defaults, validate/normalize distinct emails before writes, and retain insert-only semantics. Changing these values does not rename existing accounts.

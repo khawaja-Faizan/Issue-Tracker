@@ -887,3 +887,49 @@ describe('admin client request boards', () => {
     }
   });
 });
+
+it('seeds custom normalized emails and preserves their existing credentials on repeat', async () => {
+  const settings = {
+    adminPassword: 'CustomSeedAdminPass123!',
+    clientPassword: 'CustomSeedClientPass123!',
+    adminEmail: ' Assessment.Admin@Example.Test ',
+    clientAEmail: 'assessment.a@example.test',
+    clientBEmail: 'assessment.b@example.test',
+  };
+  await seedDemo(settings);
+  const user = await User.findOne({
+    email: 'assessment.a@example.test',
+  }).select('+passwordHash');
+  expect(user.role).toBe('client_user');
+  expect(await bcrypt.compare(settings.clientPassword, user.passwordHash)).toBe(
+    true,
+  );
+  expect(
+    (await User.findOne({ email: 'assessment.admin@example.test' })).role,
+  ).toBe('platform_admin');
+  const other = await User.findOne({ email: 'assessment.b@example.test' });
+  expect(String(other.organisationId)).not.toBe(String(user.organisationId));
+  await seedDemo({ ...settings, clientPassword: 'ChangedSeedClientPass123!' });
+  expect(
+    (await User.findById(user._id).select('+passwordHash')).passwordHash,
+  ).toBe(user.passwordHash);
+  expect(await User.countDocuments({ email: /@example\.test$/ })).toBe(3);
+  expect(await User.countDocuments({ email: /@zartash\.demo$/ })).toBe(0);
+});
+it('rejects invalid and duplicate seed emails before writing any records', async () => {
+  const settings = {
+    adminPassword: 'ValidSeedAdminPass123!',
+    clientPassword: 'ValidSeedClientPass123!',
+  };
+  for (const emails of [
+    { adminEmail: 'invalid' },
+    { adminEmail: ' SAME@example.test ', clientAEmail: 'same@example.test' },
+  ]) {
+    await expect(seedDemo({ ...settings, ...emails })).rejects.toThrow(
+      'Seed emails must be valid and distinct',
+    );
+  }
+  expect(await Organisation.countDocuments()).toBe(2);
+  expect(await User.countDocuments()).toBe(3);
+  expect(await Ticket.countDocuments()).toBe(0);
+});

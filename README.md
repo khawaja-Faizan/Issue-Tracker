@@ -147,3 +147,9 @@ The header can close/reopen the desktop sidebar and remembers the choice in this
 ## Request images
 
 Attach up to **3 JPEG, PNG or WebP images (5 MB each)** when creating a client request or an admin board request. Authorized admins and the request's company can view them in request details. Images are resized and stored privately in MongoDB with the ticket transaction; no storage account or new environment variables are needed. See [upload limits, storage and permission checks](docs/REQUEST_IMAGES.md).
+
+## Environment-specific demo emails
+
+Set optional `SEED_ADMIN_EMAIL`, `SEED_CLIENT_A_EMAIL` and `SEED_CLIENT_B_EMAIL` in the environment where you deliberately run the seed command. Omit them to retain the default development demo emails. Seed passwords still come from `SEED_ADMIN_PASSWORD` and `SEED_CLIENT_PASSWORD`. Emails are normalized and must be valid and distinct before any records are written.
+
+For staging, configure these values in the staging host's environment and verify `MONGODB_URI` selects the staging database before `npm run seed`. Seeding is insert-only: changing an email adds a missing account, preserves older accounts, and does not rename users or reset passwords. Do not seed automatically during application startup or deployment.
