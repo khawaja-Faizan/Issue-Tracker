@@ -5,17 +5,22 @@ import { once } from 'node:events';
 import mongoose from 'mongoose';
 import { createApp } from './app.js';
 import { validateConfig } from './config.js';
+import { startupDiagnostic } from './startupDiagnostic.js';
 
 let app;
+let startupStage = 'configuration';
 
 async function main() {
   const { port } = validateConfig();
+  startupStage = 'database';
   await mongoose.connect(process.env.MONGODB_URI, {
     serverSelectionTimeoutMS: 10000,
   });
+  startupStage = 'application';
   app = createApp();
   const server = createServer(app);
   const io = attachNotifications(server, app);
+  startupStage = 'http';
   server.listen(port);
   await once(server, 'listening');
   console.log(`API listening on http://localhost:${port}`);
@@ -41,10 +46,8 @@ async function main() {
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 }
-main().catch(async () => {
-  console.error(
-    'API startup failed. Check MONGODB_URI, SESSION_SECRET, PORT, WEB_ORIGIN and cookie settings. Details suppressed to protect credentials.',
-  );
+main().catch(async (error) => {
+  console.error(JSON.stringify(startupDiagnostic(error, startupStage)));
   try {
     await app?.locals.sessionStore.close();
   } catch {

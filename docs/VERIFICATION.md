@@ -170,3 +170,9 @@ Following the owner's preference to avoid costly repeat checks, the full regress
 Added optional `SEED_ADMIN_EMAIL`, `SEED_CLIENT_A_EMAIL` and `SEED_CLIENT_B_EMAIL` to seed configuration, retaining existing development defaults. Emails normalize and validate as distinct before writes; insert-only seeding preserves existing identities/passwords and never renames accounts. Updated the example environment, CLI feedback, README and AGENTS. No actual environment file or Atlas records were changed.
 
 Executed only the focused seed tests: **3 passed, 31 unrelated tests skipped**. Changed-source ESLint and formatting passed. The full suite/build were not rerun; staging/development seeding was not performed.
+
+## Hosted startup diagnostic improvement — 17 November 2026
+
+A supplied Render log confirmed a successful build and an API startup failure, but the original generic message could not identify its cause. Added stage-specific sanitized startup diagnostics and safe configuration errors, including malformed WEB_ORIGIN handling. Raw driver messages/causes/connection strings are omitted. No credentials, environment files or database records were changed, and the remote failure is not claimed fixed.
+
+Executed only configuration/diagnostic checks: **5 tests passed**, covering valid development/HTTPS settings, safe invalid-setting instructions and redaction of driver failures. Changed-source ESLint/formatting passed. Full regression/build were not rerun. The diagnostic change still needs publishing to the affected hosting branch and remote verification.

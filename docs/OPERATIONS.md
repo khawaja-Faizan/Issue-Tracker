@@ -56,3 +56,9 @@ Serve the frontend with history fallback to `index.html` for direct `/tickets/:i
 Read `ACCOUNTS_NOTIFICATIONS.md` before enabling public registration/invitations. Provision the new sparse company-key, notification owner/event/unread and activation digest/TTL indexes in staging; do not drop or backfill live indexes without an approved migration. Configure SMTP secrets via the hosting secret manager and keep `DEV_ACTIVATION_LINKS` disabled in production. Mail failure leaves a pending account for manual resend; there is no automatic mail queue.
 
 Proxy `/socket.io` HTTP polling and WebSocket upgrades to the same Node service as `/api`. Preserve Origin and trusted proxy headers. Test admin-only handshake rejection, logout disconnection, reconnect/offline recovery and read-state sync across tabs under HTTPS. Multiple instances require a shared adapter/load-balancer strategy and shared rate limiting. Define notification retention and monitor mail failures, connection churn and fallback polling. Never enable SMTP protocol debugging or log invitation bodies/URLs.
+
+## Safe startup diagnosis
+
+Startup failures emit a `startup_failed` JSON event with the failing stage (`configuration`, `database`, `application` or `http`). Configuration failures include a fixed instruction naming the setting to correct; known database authentication/DNS/connection failures use allowlisted hints. Raw driver messages, connection strings, passwords, causes and stacks are never included. An unclassified database failure does not prove an Atlas IP-list problem: inspect credentials, cluster availability and network access privately.
+
+On hosted services, use `NODE_ENV=production`, `COOKIE_SECURE=true`, a separate 32+ character session secret, and the exact assigned HTTPS `WEB_ORIGIN` without a trailing slash/path. Publish the diagnostic change to the branch selected by the affected Render service, then inspect the new event before changing unrelated configuration.
