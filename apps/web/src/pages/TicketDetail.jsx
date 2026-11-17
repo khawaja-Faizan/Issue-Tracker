@@ -1,3 +1,4 @@
+import RequestImages from '../attachments/RequestImages.jsx';
 import { useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -139,6 +140,7 @@ export default function TicketDetail({ user }) {
               </span>
             </div>
           </Card>
+          <RequestImages ticketId={ticket._id} images={data.images} />
           <Card
             className="detail-card conversation-card"
             title="Conversation"

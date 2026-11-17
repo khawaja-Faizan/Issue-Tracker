@@ -55,7 +55,13 @@ export default function NotificationBell({ user }) {
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setArrived(false), 1800);
       queryClient.invalidateQueries({ queryKey: ['notifications', user.id] });
-      for (const query of ['dashboard', 'recent', 'tickets'])
+      for (const query of [
+        'dashboard',
+        'recent',
+        'tickets',
+        'board',
+        'companies',
+      ])
         queryClient.invalidateQueries({ queryKey: [query] });
     };
     const onChanged = () =>

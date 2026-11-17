@@ -1,4 +1,3 @@
-import ThemeSelector from '../design/ThemeSelector.jsx';
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Avatar, Breadcrumb, Button, Drawer, Dropdown, Menu } from 'antd';
@@ -9,10 +8,13 @@ import {
   PlusOutlined,
   LogoutOutlined,
   MenuOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
   DownOutlined,
   SafetyCertificateOutlined,
   ArrowRightOutlined,
   UserOutlined,
+  SettingOutlined,
 } from '@ant-design/icons';
 import NotificationBell from '../notifications/NotificationBell.jsx';
 import BusinessSelector from './BusinessSelector.jsx';
@@ -21,16 +23,34 @@ import BusinessSelector from './BusinessSelector.jsx';
 export default function Shell({ user, onLogout, children }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const [sidebarClosed, setSidebarClosed] = useState(() => {
+    try {
+      return localStorage.getItem('zartash.sidebar.closed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const toggleSidebar = () => {
+    const next = !sidebarClosed;
+    setSidebarClosed(next);
+    try {
+      localStorage.setItem('zartash.sidebar.closed', String(next));
+    } catch {
+      /* Navigation still works when browser storage is restricted. */
+    }
+  };
   const [mobileOpen, setMobileOpen] = useState(false);
   const admin = user.role === 'platform_admin';
   const selected =
-    location.pathname === '/tickets/new'
-      ? '/tickets/new'
-      : location.pathname === '/companies'
-        ? '/companies'
-        : location.pathname.startsWith('/tickets')
-          ? '/tickets'
-          : '/';
+    location.pathname === '/settings'
+      ? ''
+      : location.pathname === '/tickets/new'
+        ? '/tickets/new'
+        : location.pathname.startsWith('/companies')
+          ? '/companies'
+          : location.pathname.startsWith('/tickets')
+            ? '/tickets'
+            : '/';
   const items = [
     { key: '/', icon: <AppstoreOutlined />, label: 'Overview' },
     {
@@ -52,7 +72,11 @@ export default function Shell({ user, onLogout, children }) {
       : []),
   ];
   const crumbs = [{ title: <Link to="/">Workspace</Link> }];
-  if (location.pathname === '/companies') crumbs.push({ title: 'Clients' });
+  if (location.pathname === '/settings') crumbs.push({ title: 'Settings' });
+  if (location.pathname.startsWith('/companies'))
+    crumbs.push({ title: <Link to="/companies">Clients</Link> });
+  if (location.pathname.endsWith('/board'))
+    crumbs.push({ title: 'Request board' });
   if (location.pathname.startsWith('/tickets'))
     crumbs.push({ title: <Link to="/tickets">Requests</Link> });
   if (location.pathname === '/tickets/new')
@@ -114,13 +138,19 @@ export default function Shell({ user, onLogout, children }) {
     </>
   );
   return (
-    <div className="shell">
+    <div className={`shell${sidebarClosed ? ' sidebar-closed' : ''}`}>
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
-      <aside className="sidebar" aria-label="Main navigation">
-        {navigation}
-      </aside>
+      {!sidebarClosed && (
+        <aside
+          id="workspace-sidebar"
+          className="sidebar"
+          aria-label="Main navigation"
+        >
+          {navigation}
+        </aside>
+      )}
       <Drawer
         title="Workspace navigation"
         placement="left"
@@ -134,6 +164,17 @@ export default function Shell({ user, onLogout, children }) {
       <div className="workspace-main">
         <header className="topbar">
           <div className="header-navigation">
+            <Button
+              className="desktop-sidebar-toggle"
+              type="text"
+              aria-label={sidebarClosed ? 'Open sidebar' : 'Close sidebar'}
+              aria-expanded={!sidebarClosed}
+              aria-controls="workspace-sidebar"
+              icon={
+                sidebarClosed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />
+              }
+              onClick={toggleSidebar}
+            />
             <Button
               className="mobile-menu"
               type="text"
@@ -152,7 +193,6 @@ export default function Shell({ user, onLogout, children }) {
               </span>
             )}
             {admin && <NotificationBell user={user} />}
-            <ThemeSelector />
             <span className="header-divider" />
             <Dropdown
               trigger={['click']}
@@ -169,6 +209,11 @@ export default function Shell({ user, onLogout, children }) {
                     disabled: true,
                   },
                   { type: 'divider' },
+                  {
+                    key: 'settings',
+                    icon: <SettingOutlined />,
+                    label: <Link to="/settings">Settings</Link>,
+                  },
                   {
                     key: 'logout',
                     icon: <LogoutOutlined />,

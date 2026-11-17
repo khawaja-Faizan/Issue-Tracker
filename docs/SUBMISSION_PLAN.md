@@ -3,7 +3,7 @@
 | Objective              | Work and acceptance evidence                                                                                                                                                            | Current state                                                     |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Distinctive feature    | Decide a defensible Zartash differentiator, implement with tenant/activity tests and document comparison limits                                                                         | Deferred at the owner's request; do not implement until revisited |
-| Three themes           | Olive (current), Classic blue/white, Dark; persist selection, cover public/authenticated/mobile screens and charts; verify contrast and reduced motion                                  | In progress                                                       |
+| Three themes           | Olive, Classic blue/white and Dark; Settings previews/apply/cancel, persisted preference, public/authenticated/mobile screens and charts                                                | Implemented and locally verified; deployed verification pending   |
 | Git, CI and deployment | Initialize a clean repository, exclude secrets, connect the owner's GitHub repository, run actual CI, deploy a same-origin Node/Socket.IO service with Atlas, verify HTTPS and recovery | Local preparation; repository/hosting details and access needed   |
 | Submission planning    | Requirements/evidence matrix, demo walkthrough, configuration/limitations disclosure, release checklist, and final go/no-go review                                                      | In progress                                                       |
 
@@ -27,7 +27,7 @@
 ## Submission gate
 
 - [ ] Distinctive feature decision completed or explicitly excluded with the owner's agreement.
-- [ ] All three themes verified and preference persists without exposing account data.
+- [x] All three themes verified locally and preference persists without exposing account data; deployed checks remain in the deployment gate.
 - [ ] Local formatting, lint, automated tests and build pass.
 - [ ] Repository contains no `.env`, activation secrets, credentials or customer data.
 - [ ] GitHub CI has actually passed on the submitted commit.

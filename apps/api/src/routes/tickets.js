@@ -1,10 +1,11 @@
+import { parseRequestImages, normalizeImages } from '../middleware/images.js';
 import { addComment } from '../services/comments.js';
 import { Router } from 'express';
 import {
   readBusinessScope,
   readTicketQuery,
 } from '../services/ticketQueries.js';
-import { Ticket, TicketActivity } from '../models.js';
+import { Ticket, TicketActivity, TicketImage } from '../models.js';
 import {
   createTicket,
   changeTicketStatus,
@@ -23,26 +24,32 @@ import {
   validId,
 } from '../security.js';
 const router = Router();
-router.post('/tickets', requireAuth, async (req, res, next) => {
-  try {
-    if (req.user.role !== 'client_user')
-      return res
-        .status(403)
-        .json({ error: 'Only client users create tickets' });
-    const input = validate(ticketSchema, req.body);
-    // Refuse client accounts without a company before the service writes any data.
-    // createTicket supplies ownership from req.user; input cannot set organisationId.
-    ticketScope(req.user);
-    const ticket = await createTicket(
-      input,
-      req.user,
-      req.app.locals.publishNotifications,
-    );
-    res.status(201).json({ ticket });
-  } catch (e) {
-    next(e);
-  }
-});
+router.post(
+  '/tickets',
+  requireAuth,
+  (req, res, next) =>
+    req.user.role === 'client_user'
+      ? next()
+      : res.status(403).json({ error: 'Only client users create tickets' }),
+  parseRequestImages,
+  async (req, res, next) => {
+    try {
+      const input = validate(ticketSchema, req.body);
+      // Refuse client accounts without a company before the service writes any data.
+      // createTicket supplies ownership from req.user; input cannot set organisationId.
+      ticketScope(req.user);
+      const ticket = await createTicket(
+        input,
+        req.user,
+        req.app.locals.publishNotifications,
+        await normalizeImages(req.files),
+      );
+      res.status(201).json({ ticket });
+    } catch (e) {
+      next(e);
+    }
+  },
+);
 router.get('/tickets', requireAuth, async (req, res, next) => {
   try {
     const { scope, page, sort, prioritySort, priorityOrder } = readTicketQuery(
@@ -179,7 +186,14 @@ router.get('/tickets/:id', requireAuth, validId, async (req, res, next) => {
       .populate('actorId', 'name role')
       .sort({ createdAt: 1, _id: 1 })
       .lean();
-    res.json({ ticket, activities });
+    const images = await TicketImage.find({
+      ticketId: ticket._id,
+      organisationId: ticket.organisationId?._id,
+    })
+      .select('name size width height')
+      .sort({ createdAt: 1, _id: 1 })
+      .lean();
+    res.json({ ticket, activities, images });
   } catch (e) {
     next(e);
   }
@@ -256,4 +270,38 @@ router.post(
     }
   },
 );
+
+// Never expose a public/static upload URL: both the parent ticket and binary share tenant scope.
+router.get(
+  '/tickets/:id/images/:imageId',
+  requireAuth,
+  validId,
+  async (req, res, next) => {
+    try {
+      const ticket = await Ticket.findOne({
+        _id: req.params.id,
+        ...ticketScope(req.user),
+      })
+        .select('organisationId')
+        .lean();
+      if (!ticket || !/^[a-f\d]{24}$/i.test(req.params.imageId))
+        return res.status(404).json({ error: 'Image not found' });
+      const image = await TicketImage.findOne({
+        _id: req.params.imageId,
+        ticketId: ticket._id,
+        organisationId: ticket.organisationId,
+      }).select('+data');
+      if (!image) return res.status(404).json({ error: 'Image not found' });
+      res.set({
+        'Content-Type': image.contentType,
+        'Content-Disposition': 'inline; filename="request-image.webp"',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.send(Buffer.from(image.data));
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
 export default router;

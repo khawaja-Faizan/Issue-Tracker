@@ -1,3 +1,5 @@
+import ClientBoard from '../pages/ClientBoard.jsx';
+import Settings from '../pages/Settings.jsx';
 import Register from '../pages/Register.jsx';
 import ActivateAccount from '../pages/ActivateAccount.jsx';
 import Companies from '../pages/Companies.jsx';
@@ -25,12 +27,17 @@ export default function AppRoutes() {
         <Route element={<PortalLayout />}>
           <Route index element={<Dashboard user={user} />} />
           <Route path="tickets" element={<Tickets />} />
+          <Route path="settings" element={<Settings />} />
           {/* Only clients create requests; the API independently enforces this rule. */}
           <Route element={<RoleRoute allowedRoles={['client_user']} />}>
             <Route path="tickets/new" element={<NewTicket />} />
           </Route>
           <Route element={<RoleRoute allowedRoles={['platform_admin']} />}>
             <Route path="companies" element={<Companies />} />
+            <Route
+              path="companies/:companyId/board"
+              element={<ClientBoard />}
+            />
           </Route>
           <Route path="tickets/:id" element={<TicketDetail user={user} />} />
           <Route path="*" element={<Navigate to="/" replace />} />

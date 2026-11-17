@@ -14,6 +14,7 @@ import { handleError } from './middleware/errors.js';
 import { createAuthRoutes } from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
 import ticketRoutes from './routes/tickets.js';
+import boardRoutes from './routes/board.js';
 
 /** Assemble the API; tests may supply their own disposable session store. */
 export function createApp({
@@ -31,7 +32,14 @@ export function createApp({
   // secure-cookie detection and the client IP used by login rate limiting.
   if (process.env.TRUST_PROXY === 'true') app.set('trust proxy', 1);
   app.disable('x-powered-by');
-  app.use(helmet());
+  // Authenticated image previews use revocable browser object URLs, not public file links.
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: { imgSrc: ["'self'", 'data:', 'blob:'] },
+      },
+    }),
+  );
   app.use(compression());
   app.use(
     cors({
@@ -92,6 +100,7 @@ export function createApp({
   app.use(
     '/api',
     createCompanyRoutes({ activationDelivery }),
+    boardRoutes,
     adminRoutes,
     ticketRoutes,
   );

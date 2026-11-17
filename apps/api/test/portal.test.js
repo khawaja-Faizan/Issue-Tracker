@@ -628,3 +628,262 @@ describe('business context and queue filters', () => {
     ]);
   });
 });
+
+// Admin board URLs always bind the selected company and ticket together on the server.
+describe('admin client request boards', () => {
+  const input = {
+    title: 'Board request',
+    description: 'Created from the client board',
+    priority: 'high',
+  };
+  const base = () => `/api/companies/${orgA._id}`;
+  async function createClientTicket() {
+    const result = await clientA.post('/api/tickets').send(input);
+    expect(result.status).toBe(201);
+    return result.body.ticket;
+  }
+  it('requires an admin for every board endpoint while preserving client ticket workflows', async () => {
+    const ticket = await createClientTicket();
+    expect((await request(app).get(base())).status).toBe(401);
+    for (const client of [clientA, clientB]) {
+      expect((await client.get(base())).status).toBe(403);
+      expect((await client.get(`${base()}/tickets?status=open`)).status).toBe(
+        403,
+      );
+      expect((await client.post(`${base()}/tickets`).send(input)).status).toBe(
+        403,
+      );
+      for (const [action, values] of [
+        ['status', { status: 'closed' }],
+        ['assign', { userId: null }],
+        ['archive', { archived: true }],
+      ]) {
+        expect(
+          (
+            await client
+              .patch(`${base()}/tickets/${ticket._id}/${action}`)
+              .send(values)
+          ).status,
+        ).toBe(403);
+      }
+    }
+    expect((await admin.get(base())).body.organisation.name).toBe('Company A');
+    expect((await admin.get('/api/companies/bad-id')).status).toBe(404);
+    expect(
+      (await admin.get(`/api/companies/${new mongoose.Types.ObjectId()}`))
+        .status,
+    ).toBe(404);
+    expect((await clientA.get(`/api/tickets/${ticket._id}`)).status).toBe(200);
+  });
+  it('creates a company-owned request on behalf of its client with initial status and assignment history', async () => {
+    const actor = await User.findOne({ role: 'platform_admin' });
+    const created = await admin
+      .post(`${base()}/tickets`)
+      .send({ ...input, status: 'in_progress', assignedTo: String(actor._id) });
+    expect(created.status).toBe(201);
+    const saved = await Ticket.findById(created.body.ticket._id);
+    expect(String(saved.organisationId)).toBe(String(orgA._id));
+    expect(String(saved.createdBy)).toBe(String(actor._id));
+    expect(String(saved.assignedTo)).toBe(String(actor._id));
+    expect(saved.status).toBe('in_progress');
+    const history = await TicketActivity.find({ ticketId: saved._id }).sort({
+      createdAt: 1,
+      _id: 1,
+    });
+    expect(history.map((event) => event.type)).toEqual(['created', 'assigned']);
+    expect(history.every((event) => event.actorRole === 'platform_admin')).toBe(
+      true,
+    );
+    expect(await Notification.countDocuments()).toBe(0);
+    expect((await clientA.get(`/api/tickets/${saved._id}`)).status).toBe(200);
+    expect((await clientB.get(`/api/tickets/${saved._id}`)).status).toBe(404);
+    expect(
+      (
+        await admin
+          .post(`${base()}/tickets`)
+          .send({ ...input, organisationId: String(orgB._id) })
+      ).status,
+    ).toBe(400);
+  });
+  it('paginates company/status columns and includes legacy records without archive fields', async () => {
+    const user = await User.findOne({ email: 'a@test.local' });
+    await Ticket.insertMany(
+      Array.from({ length: 20 }, (_, index) => ({
+        ...input,
+        title: `Board ${index}`,
+        organisationId: orgA._id,
+        createdBy: user._id,
+      })),
+    );
+    await Ticket.collection.insertOne({
+      ...input,
+      status: 'open',
+      organisationId: orgA._id,
+      createdBy: user._id,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await clientB.post('/api/tickets').send(input);
+    const first = await admin.get(`${base()}/tickets?status=open`);
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({ total: 21, page: 1, pages: 2 });
+    expect(first.body.tickets).toHaveLength(20);
+    expect(
+      first.body.tickets.every(
+        (ticket) => ticket.organisationId === String(orgA._id),
+      ),
+    ).toBe(true);
+    const second = await admin.get(`${base()}/tickets?status=open&page=2`);
+    expect(second.body.tickets).toHaveLength(1);
+    expect(
+      (await admin.get(`${base()}/tickets?status=closed`)).body.total,
+    ).toBe(0);
+    for (const query of [
+      'status=bad',
+      'status=open&page=-1',
+      'status=open&archived=invalid',
+      `status=open&organisationId=${orgB._id}`,
+    ]) {
+      expect((await admin.get(`${base()}/tickets?${query}`)).status).toBe(400);
+    }
+  });
+  it('rejects tickets from another URL company for status, assignment and archiving', async () => {
+    const ticket = await createClientTicket();
+    const other = `/api/companies/${orgB._id}/tickets/${ticket._id}`;
+    for (const [action, values] of [
+      ['status', { status: 'closed' }],
+      ['assign', { userId: null }],
+      ['archive', { archived: true }],
+    ]) {
+      expect(
+        (await admin.patch(`${other}/${action}`).send(values)).status,
+      ).toBe(404);
+    }
+    expect((await Ticket.findById(ticket._id)).status).toBe('open');
+    expect((await Ticket.findById(ticket._id)).archivedAt).toBeNull();
+    expect(await TicketActivity.countDocuments({ ticketId: ticket._id })).toBe(
+      1,
+    );
+  });
+  it('persists effective moves, assignment and unassignment without duplicate status history', async () => {
+    const ticket = await createClientTicket();
+    const actor = await User.findOne({ role: 'platform_admin' });
+    const path = `${base()}/tickets/${ticket._id}`;
+    for (let retry = 0; retry < 2; retry++)
+      expect(
+        (await admin.patch(`${path}/status`).send({ status: 'resolved' }))
+          .status,
+      ).toBe(200);
+    expect(
+      (await admin.patch(`${path}/assign`).send({ userId: String(actor._id) }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await admin.patch(`${path}/assign`).send({ userId: null })).status,
+    ).toBe(200);
+    const saved = await Ticket.findById(ticket._id);
+    expect(saved.status).toBe('resolved');
+    expect(saved.assignedTo).toBeNull();
+    const history = await TicketActivity.find({ ticketId: ticket._id }).sort({
+      createdAt: 1,
+      _id: 1,
+    });
+    expect(history.map((event) => event.type)).toEqual([
+      'created',
+      'status_changed',
+      'assigned',
+      'assigned',
+    ]);
+    expect(history[1]).toMatchObject({ from: 'open', to: 'resolved' });
+    expect(history[3].to).toBeNull();
+  });
+  it('archives and restores reversibly while retaining client-visible request history', async () => {
+    const ticket = await createClientTicket();
+    const path = `${base()}/tickets/${ticket._id}/archive`;
+    for (let retry = 0; retry < 2; retry++)
+      expect((await admin.patch(path).send({ archived: true })).status).toBe(
+        200,
+      );
+    expect((await admin.get(`${base()}/tickets?status=open`)).body.total).toBe(
+      0,
+    );
+    expect(
+      (await admin.get(`${base()}/tickets?status=open&archived=true`)).body
+        .total,
+    ).toBe(1);
+    const saved = await Ticket.findById(ticket._id);
+    expect(saved.archivedAt).toBeTruthy();
+    expect(saved.archivedBy).toBeTruthy();
+    const detail = await clientA.get(`/api/tickets/${ticket._id}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.activities.map((event) => event.type)).toEqual([
+      'created',
+      'archived',
+    ]);
+    expect((await clientA.get('/api/tickets')).body.total).toBe(1);
+    expect((await admin.patch(path).send({ archived: false })).status).toBe(
+      200,
+    );
+    expect((await admin.get(`${base()}/tickets?status=open`)).body.total).toBe(
+      1,
+    );
+    expect((await Ticket.findById(ticket._id)).archivedAt).toBeNull();
+    expect(
+      (await clientA.get(`/api/tickets/${ticket._id}`)).body.activities.map(
+        (event) => event.type,
+      ),
+    ).toEqual(['created', 'archived', 'restored']);
+  });
+  it('rejects invalid or inactive assignees before creating partial tickets', async () => {
+    const client = await User.findOne({ email: 'a@test.local' });
+    const inactive = await User.create({
+      name: 'Inactive admin',
+      email: 'inactive@test.local',
+      passwordHash: 'test-only-unusable-hash',
+      role: 'platform_admin',
+      active: false,
+    });
+    for (const assignedTo of [
+      'bad-id',
+      String(client._id),
+      String(inactive._id),
+    ]) {
+      expect(
+        (await admin.post(`${base()}/tickets`).send({ ...input, assignedTo }))
+          .status,
+      ).toBe(400);
+    }
+    expect(await Ticket.countDocuments()).toBe(0);
+    const ticket = await createClientTicket();
+    expect(
+      (
+        await admin
+          .patch(`${base()}/tickets/${ticket._id}/assign`)
+          .send({ userId: String(client._id) })
+      ).status,
+    ).toBe(400);
+  });
+  it('rolls back admin creation and archive state if the matching audit write fails', async () => {
+    const ticket = await createClientTicket();
+    const spy = vi
+      .spyOn(TicketActivity, 'create')
+      .mockRejectedValue(new Error('Simulated audit failure'));
+    try {
+      expect((await admin.post(`${base()}/tickets`).send(input)).status).toBe(
+        500,
+      );
+      expect(
+        (
+          await admin
+            .patch(`${base()}/tickets/${ticket._id}/archive`)
+            .send({ archived: true })
+        ).status,
+      ).toBe(500);
+      expect(await Ticket.countDocuments()).toBe(1);
+      expect((await Ticket.findById(ticket._id)).archivedAt).toBeNull();
+      expect(await TicketActivity.countDocuments()).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

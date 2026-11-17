@@ -38,3 +38,11 @@ All metrics come from scoped API queries. Charts and request queries include the
 ## Admin naming
 
 Use **Client/Clients** for a customer organisation in the admin interface and **User/Users** for the people with accounts in that client workspace. Use “Client name”, “Create client”, “All Clients” and “Client context” consistently. Public company registration retains its existing terminology, and stored customer names are not automatically renamed. Technical organisation models and API field/path names are unchanged.
+
+## Olive, Classic and Dark appearance
+
+Use the same component layouts in all three themes. Olive preserves the existing identity; Classic uses blue/white surfaces and navy navigation; Dark uses dark surfaces with lighter text and semantic status accents. Custom components and SVG charts must use semantic CSS variables, while Ant Design controls use the matching `theme.js` palette. Avoid fixed page colors or changing status meaning between palettes. Keep navigation foreground tokens separate from surface text.
+
+Signed-in users open Theme through Profile menu → Settings, with section navigation on the left and a draft preview plus Apply/Cancel on the right. Public account pages retain the compact Appearance selector. Browser-local selection persists through logout and synchronizes across tabs, independently of user/organisation context. See [theme behavior and maintenance](THEMES.md), including first-paint restoration, static messages and reduced-motion handling.
+
+Client request boards reuse semantic surfaces/status colors, card controls and scoped data. Keep the desktop sidebar toggle reachable and maintain mobile navigation, column scrolling and a non-drag status action. See [board conventions](CLIENT_BOARD.md).

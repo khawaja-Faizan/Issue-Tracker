@@ -105,7 +105,7 @@ export default function Companies() {
           className="company-name-button"
           onClick={() => {
             selectBusiness(company._id);
-            navigate('/');
+            navigate(`/companies/${company._id}/board`);
           }}
         >
           <BankOutlined />
@@ -224,7 +224,7 @@ export default function Companies() {
             onView={() => {
               selectBusiness(created.organisation._id);
               setOpen(false);
-              navigate('/');
+              navigate(`/companies/${created.organisation._id}/board`);
             }}
           />
         ) : (

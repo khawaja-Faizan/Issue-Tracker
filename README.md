@@ -52,6 +52,7 @@ Seed accounts: `admin@zartash.demo`, `client.a@zartash.demo`, `client.b@zartash.
 - `apps/web/src/api.js`: shared Axios instance for all HTTP calls, including session credentials and 401 handling.
 - `apps/web/src/pages/`: dashboards, request listing, creation and detail.
 - `apps/web/src/components/`: responsive shell, login, business selector, request table, charts and shared states.
+- `apps/web/src/board/`: company-scoped status columns, cards, creation drawer and audited mutation transport.
 - `apps/web/src/business/`: per-tab admin business context and scoped query URLs.
 - `apps/web/src/design/`: shared Ant Design theme and page/metric/empty-state primitives.
 - `apps/api/test/`, `apps/web/test/`: integration, configuration and DOM component tests.
@@ -130,3 +131,19 @@ The three API integration checks verify:
 - Successful admin company/client creation, a pending initial client account, an activation record, invitation handoff and updated company/business-selector directories.
 
 The suite runs the real Express routes and Mongoose operations against a disposable MongoDB replica set. It injects a fake invitation sender, never sends real email and never uses the configured Atlas database. No GitHub database or email secrets are required. These tests also run as part of `npm test`; the dedicated job provides a separately visible check. They verify API workflows, not browser interaction or a deployed environment. Existing authorization, tenant-isolation and validation tests remain in the full test suite.
+
+## Appearance
+
+Open **Profile menu → Settings → Theme** to choose **Olive**, **Classic** (blue and white), or **Dark**. Preview a theme in the sample workspace, then select **Apply theme** to save it, or **Cancel** to keep your current choice. Public login/account screens retain an immediate Appearance selector. Applied preferences persist across refresh/logout in this browser and synchronize between tabs. Olive is the default. Appearance does not change your account, client context or permissions. Reduced-motion preferences are respected in every theme.
+
+See [theme configuration and verification](docs/THEMES.md) for token locations, preference behavior and focused tests.
+
+## Client request boards and sidebar
+
+Admins open a client in **Clients** to view its status board. Create requests on behalf of that client, drag a grip between columns or use **Move to**, assign/unassign active administrators and open full request details. Each column has server-side paging and a Load more action. **Archive request** reversibly removes a card from the active board; **Archived requests** offers Restore. Client lists/history and dashboard totals retain archived requests; no records are deleted.
+
+The header can close/reopen the desktop sidebar and remembers the choice in this browser. Mobile retains its navigation drawer. Read [board authorization, APIs, archive policy and limitations](docs/CLIENT_BOARD.md).
+
+## Request images
+
+Attach up to **3 JPEG, PNG or WebP images (5 MB each)** when creating a client request or an admin board request. Authorized admins and the request's company can view them in request details. Images are resized and stored privately in MongoDB with the ticket transaction; no storage account or new environment variables are needed. See [upload limits, storage and permission checks](docs/REQUEST_IMAGES.md).

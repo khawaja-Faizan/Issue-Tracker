@@ -60,6 +60,9 @@ const ticketSchema = new Schema(
       enum: ['low', 'medium', 'high', 'urgent'],
       default: 'medium',
     },
+    // Archiving removes a card from the active admin board without deleting client history.
+    archivedAt: { type: Date, default: null },
+    archivedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     status: {
       type: String,
       enum: ['open', 'in_progress', 'resolved', 'closed'],
@@ -70,6 +73,12 @@ const ticketSchema = new Schema(
 );
 // Company queues and status filters match these compound indexes.
 ticketSchema.index({ organisationId: 1, createdAt: -1 });
+ticketSchema.index({
+  organisationId: 1,
+  archivedAt: 1,
+  status: 1,
+  createdAt: -1,
+});
 ticketSchema.index({ status: 1, createdAt: -1 });
 // Activities repeat organisationId so history queries can enforce company scope too.
 // Ticket services commit state changes and their matching activity in one transaction.
@@ -101,7 +110,14 @@ const activitySchema = new Schema(
     },
     type: {
       type: String,
-      enum: ['created', 'status_changed', 'assigned', 'comment'],
+      enum: [
+        'created',
+        'status_changed',
+        'assigned',
+        'comment',
+        'archived',
+        'restored',
+      ],
       required: true,
     },
     message: { type: String, default: '', maxlength: 2000, immutable: true },
@@ -176,3 +192,35 @@ const activationSchema = new Schema(
 );
 activationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 export const AccountActivation = model('AccountActivation', activationSchema);
+
+// Separate bounded binary documents keep ticket lists light and participate in ticket transactions.
+const imageSchema = new Schema(
+  {
+    ticketId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Ticket',
+      required: true,
+      immutable: true,
+    },
+    organisationId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Organisation',
+      required: true,
+      immutable: true,
+    },
+    name: { type: String, required: true, immutable: true },
+    contentType: {
+      type: String,
+      enum: ['image/webp'],
+      required: true,
+      immutable: true,
+    },
+    size: { type: Number, required: true, max: 2 * 1024 * 1024 },
+    width: { type: Number, required: true },
+    height: { type: Number, required: true },
+    data: { type: Buffer, required: true, select: false, immutable: true },
+  },
+  { timestamps: true },
+);
+imageSchema.index({ ticketId: 1, organisationId: 1 });
+export const TicketImage = model('TicketImage', imageSchema);

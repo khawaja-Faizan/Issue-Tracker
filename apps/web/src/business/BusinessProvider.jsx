@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api.js';
 import { BusinessContext } from './BusinessContext.js';
@@ -22,16 +22,19 @@ export default function BusinessProvider({ user, children }) {
     enabled: admin,
   });
   const organisations = data?.organisations || [];
-  const selectBusiness = (id) => {
-    const value = admin ? id : '';
-    setSelection(value);
-    try {
-      if (value) sessionStorage.setItem(storageKey, value);
-      else sessionStorage.removeItem(storageKey);
-    } catch {
-      /* Storage may be disabled; in-memory navigation still works. */
-    }
-  };
+  const selectBusiness = useCallback(
+    (id) => {
+      const value = admin ? id : '';
+      setSelection(value);
+      try {
+        if (value) sessionStorage.setItem(storageKey, value);
+        else sessionStorage.removeItem(storageKey);
+      } catch {
+        /* Storage may be disabled; in-memory navigation still works. */
+      }
+    },
+    [admin, storageKey],
+  );
   useEffect(() => {
     if (
       data &&

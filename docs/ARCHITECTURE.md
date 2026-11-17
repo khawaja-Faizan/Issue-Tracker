@@ -106,3 +106,15 @@ SMTP sends password-setting links after commit; explicitly enabled development-o
 ## ADR-013 Public conversations with preserved internal notes
 
 A new message-only public comment endpoint accepts authenticated clients only through existing company scope, and admins across companies. The original admin note endpoint remains compatible, including explicit internal visibility. New activities snapshot the author's role and preserve immutable author/body fields, with no edit/delete route. Comments are rendered as text and stored in chronological history. Client comments may notify admins; internal/admin notes never generate client notification payloads. Legacy records retain readable fallback roles without inventing historical snapshots.
+
+## ADR-014 Browser appearance with isolated settings previews
+
+Olive, Classic and Dark use shared semantic CSS roles and matching Ant Design palettes, preserving component layouts and tenant rules. Appearance lives under the existing protected `/settings` route for both roles, reached through the profile menu. Section navigation starts with the implemented Appearance section only. Candidate palettes style an isolated miniature workspace; an explicit Apply updates the live provider and localStorage, while Cancel or leaving the page discards the draft. Public account pages use an immediate selector.
+
+The preference is a browser-local palette ID rather than a user/organisation record. This avoids a settings API or schema migration for a presentation preference, at the cost of no cross-device synchronization. An external bootstrap restores first-paint colors under the existing CSP. Storage/media-query listeners are cleaned up, reduced motion applies to library popups too, and static Ant Design feedback gets the same provider through its supported holder configuration. See `THEMES.md` for contracts and verification.
+
+## ADR-015 Company-scoped admin boards and reversible archiving
+
+Client directory navigation opens a protected company-specific status board. Its dedicated admin API binds company and ticket IDs inside audited transactions and permits on-behalf creation without relaxing the existing client-only creation endpoint. Each status column is independently paginated and scoped by company/archive view. Native HTML dragging plus an equivalent status selector avoids a new dependency while supporting keyboard/touch actions; native touch dragging is a documented limit.
+
+Archive/restore was chosen over hard deletion to retain immutable customer history. New archive metadata and an indexed null filter support legacy tickets without backfill; client lists/details and dashboard totals remain unchanged. Board writes invalidate related caches, client notifications refresh boards, and periodic polling recovers other admin changes. A general settings API, arbitrary tenant overrides, hard deletion and extra workflow statuses are unnecessary. See `CLIENT_BOARD.md` for endpoints and operational trade-offs.

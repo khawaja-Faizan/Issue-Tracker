@@ -64,3 +64,25 @@ The initial inspect-only instruction above applies to an initial review. Explici
 - Keep `npm run test:smoke` as the explicit critical-workflow check for successful login, client ticket creation and admin company provisioning. The GitHub smoke job is separate for visibility; `npm test` also includes these tests.
 - Smoke checks must use real API routes, cookie-backed sessions and disposable MongoDB persistence. Use synthetic fixtures and injected invitation delivery; never require Atlas credentials, real SMTP, seed passwords or deployment secrets in CI.
 - Keep the distinction between API smoke tests, browser checks and deployed verification explicit in documentation and handover reports.
+
+## Appearance conventions
+
+- Support only Olive, Classic and Dark through the shared appearance provider/selector. Use semantic CSS variables for custom surfaces/charts and matching Ant Design tokens; preserve component layout and status meanings.
+- Follow `docs/THEMES.md`. Keep the first-paint bootstrap and context allowlist/storage key aligned. Treat appearance as browser-local preference, never tenant identity or authentication state.
+- Keep static Ant Design feedback themed through the root holder configuration, clean up storage/media-query listeners and honor reduced motion. Verify public pages, admin/client workflows and narrow layouts after palette changes.
+
+- Signed-in appearance controls belong in Profile menu → Settings → Theme. Keep draft previews isolated until Apply, support Cancel, and label preview data as illustrative. Public account pages retain the shared immediate selector. Do not add placeholder settings sections for unimplemented features.
+
+## Client board conventions
+
+- Follow `docs/CLIENT_BOARD.md`. Admin board URLs are authoritative; validate the company and scope every mutation by both organisation and ticket IDs. Keep client creation on its existing session-scoped endpoint; use the separate admin-only board endpoint for on-behalf creation.
+- Preserve transactional activity for creation, initial assignment, status moves, assignment clearing and archive/restore. Archive is reversible board organization, never deletion or a tenant visibility change. Existing client lists/history and dashboard totals keep archived records.
+- Page each status column, include company/status/archive view in query keys, refresh all affected summaries after writes and keep failed writes in place. Native drag must have keyboard/touch Move to controls. Do not claim native touch dragging or real-time admin-to-admin status broadcasts.
+- Keep desktop sidebar visibility browser-local and preserve the mobile drawer. The Settings section label is Theme; preview/apply/cancel behavior remains unchanged.
+
+## Image attachment conventions
+
+- Follow `docs/REQUEST_IMAGES.md`. Keep image reads behind ticket/company authorization; never add a public static uploads directory. Store bounded normalized images and metadata in the same transaction as creation/history.
+- Require a trusted Origin for multipart creation, authorize before parsing, validate actual decoded raster content and preserve strict body schemas. Do not trust MIME/filenames, expose bytes in JSON or retain EXIF metadata.
+- Use the shared multipart helper and authenticated Axios blob viewer; revoke object URLs when no longer used. Keep client and admin board creation compatible with existing JSON payloads.
+- The owner's latest verification preference overrides the earlier blanket check rule for incremental changes: run relevant tests and changed-source lint/format checks; reserve the full suite/build/browser sweep for a release or changes that warrant them. Record exactly which checks ran.

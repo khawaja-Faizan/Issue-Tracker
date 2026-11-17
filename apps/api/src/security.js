@@ -23,7 +23,10 @@ export const updateSchema = z
 
 export const assignSchema = z
   .object({
-    userId: z.string().refine(mongoose.isValidObjectId, 'Invalid user ID'),
+    userId: z
+      .string()
+      .refine(mongoose.isValidObjectId, 'Invalid user ID')
+      .nullable(),
   })
   .strict();
 
@@ -92,7 +95,7 @@ export function validId(req, res, next) {
 }
 
 /**
- * Reject browser writes from untrusted sites using Origin, Fetch Metadata and JSON checks.
+ * Reject browser writes from untrusted sites using Origin, Fetch Metadata and strict content-type checks.
  * This policy assumes the documented same-origin deployment and SameSite=Lax cookies.
  */
 export function csrfGuard(req, res, next) {
@@ -104,6 +107,15 @@ export function csrfGuard(req, res, next) {
   const allowed = process.env.WEB_ORIGIN || 'http://localhost:5173';
   if (origin && origin !== allowed)
     return res.status(403).json({ error: 'Untrusted request origin' });
+  // Multipart is a browser-simple content type: require an exact trusted Origin,
+  // and allow it only for ticket creation. Authentication still runs before parsing files.
+  if (
+    req.is('multipart/form-data') &&
+    req.method === 'POST' &&
+    /^\/(?:tickets|companies\/[a-f\d]{24}\/tickets)$/i.test(req.path) &&
+    origin === allowed
+  )
+    return next();
   // JSON-only writes also reject HTML form submissions; requests without Origin still need JSON.
   if (!req.is('application/json'))
     return res.status(403).json({ error: 'JSON request required' });

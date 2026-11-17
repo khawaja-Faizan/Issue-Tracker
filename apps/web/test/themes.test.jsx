@@ -4,6 +4,7 @@ import { ConfigProvider } from 'antd';
 import { useContext } from 'react';
 import DesignProvider from '../src/design/DesignProvider.jsx';
 import ThemeSelector from '../src/design/ThemeSelector.jsx';
+import themeBootstrap from '../public/theme-init.js?raw';
 import { useTheme, themeStorageKey } from '../src/design/ThemeContext.js';
 
 function Probe() {
@@ -64,6 +65,33 @@ describe('appearance preferences', () => {
     );
     expect(document.documentElement.dataset.theme).toBe('olive');
   });
+  it('ignores unrelated/session storage changes and resets after another tab clears preferences', () => {
+    localStorage.setItem(themeStorageKey, 'dark');
+    mount();
+    for (const event of [
+      {
+        key: 'another.preference',
+        newValue: 'classic',
+        storageArea: localStorage,
+      },
+      {
+        key: themeStorageKey,
+        newValue: 'classic',
+        storageArea: sessionStorage,
+      },
+    ])
+      fireEvent(window, new StorageEvent('storage', event));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    fireEvent(
+      window,
+      new StorageEvent('storage', {
+        key: null,
+        newValue: null,
+        storageArea: localStorage,
+      }),
+    );
+    expect(document.documentElement.dataset.theme).toBe('olive');
+  });
   it('keeps selection usable when browser storage is blocked', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked');
@@ -83,5 +111,34 @@ describe('appearance preferences', () => {
     }));
     mount();
     expect(screen.getByLabelText('Motion').textContent).toBe('false');
+  });
+});
+
+describe('theme bootstrap before React mounts', () => {
+  const bootstrap = () =>
+    new Function('document', 'localStorage', themeBootstrap)(
+      document,
+      localStorage,
+    );
+  it.each(['olive', 'classic', 'dark'])(
+    'restores %s for the first paint',
+    (selected) => {
+      localStorage.setItem(themeStorageKey, selected);
+      bootstrap();
+      expect(document.documentElement.dataset.theme).toBe(selected);
+      expect(document.documentElement.style.colorScheme).toBe(
+        selected === 'dark' ? 'dark' : 'light',
+      );
+    },
+  );
+  it('defaults to Olive for an invalid or inaccessible preference', () => {
+    localStorage.setItem(themeStorageKey, 'unknown');
+    bootstrap();
+    expect(document.documentElement.dataset.theme).toBe('olive');
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    expect(bootstrap).not.toThrow();
+    expect(document.documentElement.dataset.theme).toBe('olive');
   });
 });

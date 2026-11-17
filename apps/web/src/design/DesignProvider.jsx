@@ -1,4 +1,10 @@
-import { useEffect, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { ConfigProvider } from 'antd';
 import { getTheme } from './theme.js';
 import {
@@ -7,7 +13,7 @@ import {
   themeStorageKey,
 } from './ThemeContext.js';
 
-/** Disable library motion too: CSS-only overrides can leave popup entrance states unfinished. */
+/** Apply browser appearance without storing account data or changing tenant/session state. */
 export default function DesignProvider({ children }) {
   const [themeId, setThemeId] = useState(() => {
     try {
@@ -16,7 +22,7 @@ export default function DesignProvider({ children }) {
       return 'olive';
     }
   });
-  const setTheme = (value) => {
+  const setTheme = useCallback((value) => {
     const selected = normalizeTheme(value);
     setThemeId(selected);
     try {
@@ -24,25 +30,27 @@ export default function DesignProvider({ children }) {
     } catch {
       // The current tab still works when storage is blocked or full.
     }
-  };
-  useEffect(() => {
+  }, []);
+  // Update CSS before paint so custom surfaces and Ant Design switch together.
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = themeId;
     document.documentElement.style.colorScheme =
       themeId === 'dark' ? 'dark' : 'light';
   }, [themeId]);
   useEffect(() => {
     const sync = (event) => {
-      if (
-        event.storageArea === localStorage &&
-        (event.key === themeStorageKey || event.key === null)
-      ) {
-        setThemeId(normalizeTheme(event.newValue));
+      if (event.key !== themeStorageKey && event.key !== null) return;
+      try {
+        if (event.storageArea === localStorage) {
+          setThemeId(normalizeTheme(event.newValue));
+        }
+      } catch {
+        // Access can be revoked while a tab is open; keep its current palette usable.
       }
     };
     window.addEventListener('storage', sync);
     return () => window.removeEventListener('storage', sync);
   }, []);
-  const theme = getTheme(themeId);
   const [reducedMotion, setReducedMotion] = useState(
     () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
@@ -52,13 +60,24 @@ export default function DesignProvider({ children }) {
     query.addEventListener('change', update);
     return () => query.removeEventListener('change', update);
   }, []);
+  const theme = useMemo(() => {
+    const palette = getTheme(themeId);
+    return { ...palette, token: { ...palette.token, motion: !reducedMotion } };
+  }, [themeId, reducedMotion]);
+  const context = useMemo(() => ({ themeId, setTheme }), [themeId, setTheme]);
+  useEffect(() => {
+    // Existing message.success/error calls render outside the React root. Give their
+    // portal the same palette instead of leaving white toasts in the dark workspace.
+    ConfigProvider.config({
+      holderRender: (content) => (
+        <ConfigProvider theme={theme}>{content}</ConfigProvider>
+      ),
+    });
+    return () => ConfigProvider.config({ holderRender: undefined });
+  }, [theme]);
   return (
-    <ThemeContext.Provider value={{ themeId, setTheme }}>
-      <ConfigProvider
-        theme={{ ...theme, token: { ...theme.token, motion: !reducedMotion } }}
-      >
-        {children}
-      </ConfigProvider>
+    <ThemeContext.Provider value={context}>
+      <ConfigProvider theme={theme}>{children}</ConfigProvider>
     </ThemeContext.Provider>
   );
 }

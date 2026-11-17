@@ -1,7 +1,10 @@
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Button, Select, Tooltip } from 'antd';
 import { BankOutlined, CloseOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useBusiness } from '../business/useBusiness.js';
 export default function BusinessSelector() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const {
     organisationId,
     businessName,
@@ -11,6 +14,12 @@ export default function BusinessSelector() {
     selectBusiness,
     refetch,
   } = useBusiness();
+  const choose = (id) => {
+    selectBusiness(id);
+    // A board URL is authoritative; switching header context must navigate too.
+    if (/^\/companies\/[^/]+\/board$/.test(location.pathname))
+      navigate(id ? `/companies/${id}/board` : '/');
+  };
   return (
     <div className="business-context">
       <span className="context-label">
@@ -33,7 +42,7 @@ export default function BusinessSelector() {
             value={organisationId}
             loading={isLoading}
             disabled={isLoading}
-            onChange={selectBusiness}
+            onChange={choose}
             popupMatchSelectWidth={260}
             options={[
               { value: '', label: 'All Clients' },
@@ -51,7 +60,7 @@ export default function BusinessSelector() {
                 size="small"
                 aria-label="Show all clients"
                 icon={<CloseOutlined />}
-                onClick={() => selectBusiness('')}
+                onClick={() => choose('')}
               />
             </Tooltip>
           )}

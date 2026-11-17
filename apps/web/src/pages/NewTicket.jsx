@@ -1,3 +1,5 @@
+import ImagePicker from '../attachments/ImagePicker.jsx';
+import { postRequest } from '../attachments/request.js';
 import { useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -8,7 +10,7 @@ import {
   FileTextOutlined,
   SafetyCertificateOutlined,
 } from '@ant-design/icons';
-import { api, messageOf } from '../api.js';
+import { messageOf } from '../api.js';
 import { priorityLabels } from '../components/shared.jsx';
 import { PageHeader } from '../design/primitives.jsx';
 
@@ -18,7 +20,7 @@ export default function NewTicket() {
   const [form] = Form.useForm();
   const pending = useRef(false);
   const mutation = useMutation({
-    mutationFn: async (values) => (await api.post('/tickets', values)).data,
+    mutationFn: async (values) => (await postRequest('/tickets', values)).data,
     onSuccess: ({ ticket }) => {
       // Every summary can contain this new request; invalidate them before navigating.
       for (const key of ['tickets', 'dashboard', 'recent'])
@@ -116,6 +118,9 @@ export default function NewTicket() {
                   ([value, label]) => ({ value, label }),
                 )}
               />
+            </Form.Item>
+            <Form.Item name="images">
+              <ImagePicker disabled={mutation.isPending} />
             </Form.Item>
             <Divider />
             <div className="form-actions">

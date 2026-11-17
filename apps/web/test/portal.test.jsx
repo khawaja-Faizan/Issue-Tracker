@@ -54,6 +54,7 @@ function mount(element = <App />, path = '/') {
 beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();
+  localStorage.removeItem('zartash.sidebar.closed');
   api.get.mockImplementation(async (path) => {
     if (path === '/auth/me') return { data: { user: clientUser } };
     if (path === '/dashboard') return { data: dashboard };
@@ -387,4 +388,81 @@ it('allows a client to post a public comment without an internal visibility cont
     }),
   );
   expect(screen.queryByLabelText('Visibility')).toBeNull();
+});
+
+describe('settings navigation and authentication', () => {
+  it('opens Settings from the profile menu', async () => {
+    mount();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Open profile menu' }),
+    );
+    fireEvent.click(await screen.findByRole('link', { name: 'Settings' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Settings', level: 1 }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('navigation', { name: 'Settings sections' }),
+    ).toBeTruthy();
+  });
+  it.each(['client_user', 'platform_admin'])(
+    'allows an authenticated %s to open Settings directly',
+    async (role) => {
+      const fallback = api.get.getMockImplementation();
+      api.get.mockImplementation((path) =>
+        path === '/auth/me'
+          ? Promise.resolve({ data: { user: { ...clientUser, role } } })
+          : fallback(path),
+      );
+      mount(<App />, '/settings');
+      expect(
+        await screen.findByRole('heading', { name: 'Settings', level: 1 }),
+      ).toBeTruthy();
+      expect(screen.getByRole('group', { name: 'Theme choices' })).toBeTruthy();
+    },
+  );
+  it('requires login for a direct Settings URL', async () => {
+    api.get.mockRejectedValue({ response: { status: 401 } });
+    mount(<App />, '/settings');
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy();
+    expect(
+      screen.queryByRole('heading', { name: 'Settings', level: 1 }),
+    ).toBeNull();
+  });
+});
+
+describe('sidebar visibility and board route protection', () => {
+  it('closes and reopens the desktop sidebar with a saved preference', async () => {
+    mount();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Close sidebar' }),
+    );
+    expect(
+      screen.queryByRole('complementary', { name: 'Main navigation' }),
+    ).toBeNull();
+    expect(localStorage.getItem('zartash.sidebar.closed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Open sidebar' }));
+    expect(
+      screen.getByRole('complementary', { name: 'Main navigation' }),
+    ).toBeTruthy();
+    expect(localStorage.getItem('zartash.sidebar.closed')).toBe('false');
+  });
+  it('restores a closed sidebar while keeping its reopen control available', async () => {
+    localStorage.setItem('zartash.sidebar.closed', 'true');
+    mount();
+    expect(
+      await screen.findByRole('button', { name: 'Open sidebar' }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('complementary', { name: 'Main navigation' }),
+    ).toBeNull();
+  });
+  it('redirects a client away from an admin client board', async () => {
+    mount(<App />, '/companies/aaaaaaaaaaaaaaaaaaaaaaaa/board');
+    expect(
+      await screen.findByRole('heading', { name: 'Service requests' }),
+    ).toBeTruthy();
+    expect(
+      api.get.mock.calls.some(([path]) => path.startsWith('/companies/')),
+    ).toBe(false);
+  });
 });
