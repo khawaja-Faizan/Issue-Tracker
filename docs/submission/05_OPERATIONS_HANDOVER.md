@@ -143,7 +143,7 @@ Do not describe these remaining checks as passed until they have been executed. 
 
 ## Recorded staging backup
 
-**Status: BACKUP REPORTED BY OWNER; LOCAL ARCHIVE EXISTS AND GZIP INTEGRITY CHECK PASSED. Staging restore and application recovery are not yet verified.**
+**Status: STAGING DATABASE-LEVEL RESTORE VERIFIED on 18 November 2026. Recovered application checks remain pending.**
 
 - Source database: `zartash_staging`.
 - Intended isolated recovery destination: `zartash_restore_staging`.
@@ -168,7 +168,7 @@ Backup command matching the current local file layout:
   --gzip
 ```
 
-Prepared restore command, **not recorded as successfully executed**:
+Restore command supplied to the owner, who reports successful execution. The final terminal summary was not supplied; the resulting database contents were independently verified read-only as recorded below:
 
 ```bash
 /Users/selteq/Documents/Faizan/projects/mongodb-database-tools-macos-x86_64-100.20.1/bin/mongorestore \
@@ -181,14 +181,36 @@ Prepared restore command, **not recorded as successfully executed**:
   --stopOnError
 ```
 
-Restore only into a fresh, isolated destination with appropriate database-scoped permissions. Avoid source updates during the simple demonstration backup. Do not rerun the backup over retained evidence or insert a restore into an already populated destination without a reviewed plan. No staging restore, deletion, overwrite or credential change was performed while preparing this record.
+Restore only into a fresh, isolated destination with appropriate database-scoped permissions. Avoid source updates during the simple demonstration backup. Do not rerun the backup over retained evidence or insert a restore into an already populated destination without a reviewed plan. The owner performed the isolated staging restore. Documentation verification used read-only queries and did not rerun restore, delete records, overwrite a database or change credentials.
+
+### Independent staging recovery verification
+
+Read-only Atlas verification completed at **16:30:36 PKT (UTC+05:00), 18 November 2026**. Counts were compared with the current staging source, not an extracted historical archive snapshot. Source data can change after a backup, so this comparison does not establish a point-in-time backup policy.
+
+| Collection         | Current staging source | Recovered copy | Result    |
+| ------------------ | ---------------------: | -------------: | --------- |
+| accountactivations |                      0 |              0 | Match     |
+| notifications      |                      3 |              3 | Match     |
+| organisations      |                      2 |              2 | Match     |
+| sessions           |                      2 |              2 | Match     |
+| ticketactivities   |                      3 |              3 | Match     |
+| ticketimages       |                      0 |              0 | Match     |
+| tickets            |                      3 |              3 | Match     |
+| users              |                      3 |              3 | Match     |
+| zartash_staging    |                      0 |              0 | Match     |
+| **Total**          |                 **16** |         **16** | **Match** |
+
+For `users`, `organisations`, `tickets`, `ticketactivities`, `notifications` and `ticketimages`, the source and recovered documents were also compared in memory using canonical BSON-aware serialization and hashes; all matched. No record contents, credentials or per-record hashes were printed or written to submission files. Sessions and other collections were checked by count only.
+
+No activity record was missing its parent ticket. Both databases contain zero attachment documents, so the attachment comparison is an empty-set match, not proof of attachment recovery. The recovery destination has one extra collection beyond the source; it was left untouched and is excluded from the source totals above. No cleanup was performed.
 
 ### Remaining staging recovery evidence
 
-- [ ] Record the successful dump completion summary and expected collection counts.
-- [ ] Record the restore completion summary for `zartash_restore_staging`, including failures if any.
-- [ ] Compare restored counts and a known request, its history and attachment.
+- [x] Owner reports successful backup and isolated restore; local archive integrity/fingerprint recorded.
+- [x] Source and recovery collection counts match: nine collections, 16 documents.
+- [x] Six core collections match at document-content level; activity parent links checked.
+- [ ] Retain the actual dump/restore completion logs, if available, without credentials.
 - [ ] Verify recovered application login and company/internal-note/file isolation.
-- [ ] Retain sanitized evidence without connection strings, passwords, tokens or actual private record contents.
+- [ ] Demonstrate an attachment-bearing recovery if required; the staging snapshot contains no attachments.
 
-The earlier development-to-isolated-copy demonstration remains the verified database-level restore evidence. A staging archive alone is not an additional verified restore.
+The historical development-to-isolated-copy recovery and the new staging-to-isolated-copy recovery are both verified at database level. Neither demonstration is claimed to prove successful application-level recovery or a recovery-time/data-loss guarantee.

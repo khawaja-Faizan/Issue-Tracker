@@ -4,7 +4,7 @@ JavaScript MERN monorepo for company-isolated service requests, client/admin con
 
 ## Required assessment submission
 
-Repository: [khawaja-Faizan/zartash-portal](https://github.com/khawaja-Faizan/zartash-portal), private, assessment branch `staging-branch`. Reviewers need repository access; passwords and connection strings are shared separately through an agreed secure channel. Record the final submitted commit and CI run URL when sending.
+Repository: [khawaja-Faizan/zartash-portal](https://github.com/khawaja-Faizan/zartash-portal), private, assessment branch `staging-branch`. Reviewers need repository access; passwords and connection strings are shared separately through an agreed secure channel. CI evidence: [GitHub Actions run 44295057138](https://github.com/khawaja-Faizan/zartash-portal/actions/runs/44295057138), confirmed green by the owner. Record the final submitted commit and confirm it matches the CI run when sending.
 
 | Item                       | Required document/evidence                                                                                              |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
