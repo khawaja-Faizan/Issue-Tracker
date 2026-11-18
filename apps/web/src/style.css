@@ -3271,14 +3271,18 @@ p {
 .selected-images li > .selected-file-preview {
   width: 52px;
   height: 44px;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
   font-size: 24px;
   flex: 0 0 52px;
 }
+/* Explicit dimensions prevent portrait images from overflowing into the next form field. */
 .selected-file-preview img {
-  width: 100%;
-  height: 100%;
+  display: block;
+  width: 52px;
+  height: 44px;
   object-fit: cover;
   border-radius: 6px;
 }

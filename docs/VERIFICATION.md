@@ -200,3 +200,9 @@ Executed `npm run test -w apps/api -- test/environment.test.js test/config.test.
 Simplification requested immediately afterward: removed the redundant generic API `.env` only after confirming it was byte-identical to `.env.staging`, preserving all credentials there. Removed the frontend `.env` only after verifying it contained the built-in `/api` default and no custom settings. Exactly two active private files remain. Hosted startup now reads service variables only, with no generic `.env` fallback. Rechecked the same five focused tests, changed-source ESLint, formatting and whitespace checks successfully; no database was contacted.
 
 Removed all four unused environment example/template files at the owner’s request. Only the private development and staging files remain; their contents were unchanged. Moved the variable reference into `LOCAL_ENVIRONMENTS.md` and updated setup/operations references. This template/documentation cleanup required only formatting, whitespace and file/ignore checks; application tests were not rerun. Earlier entries referencing example files describe historical changes.
+
+## Message thumbnail overlap fix — 18 November 2026
+
+Bound selected attachment thumbnails to explicit 52×44 pixels inside a clipped flex container. Portrait images can no longer expand an intrinsic grid track beyond their row into the Visibility field. Added a concise CSS comment explaining the fixed dimensions.
+
+Focused Chrome layout checks used the built frontend with current source CSS injected and synthetic API responses/images. Verified one and three tall portrait attachments at desktop 1280px and mobile 390px: every thumbnail remained 52×44 and every attachment row ended above the Visibility label. Source CSS formatting and `git diff --check` passed. No full tests/build, Atlas access or deployed verification was needed/performed for this CSS-only fix.
