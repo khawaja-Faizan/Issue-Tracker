@@ -58,7 +58,7 @@ Seed accounts: `admin@zartash.demo`, `client.a@zartash.demo`, `client.b@zartash.
 - `apps/api/test/`, `apps/web/test/`: integration, configuration and DOM component tests.
 - `docs/`: product scope, architectural decisions, operations and verification evidence.
 
-Clients register a separate company workspace, create/view tickets and add public comments within their own organisation. Platform admins see all organisations and can assign active admins, change status and add public or internal notes. Only admins see internal notes. Statuses are `open`, `in_progress`, `resolved`, `closed`; any admin transition is allowed. Platform admins can provision companies with secure activation invitations and receive persisted real-time notifications for client tickets/comments. Password reset, attachments and general user administration remain outside scope.
+Clients register a separate company workspace, create/view tickets and add public comments within their own organisation. Platform admins see all organisations and can assign active admins, change status and add public or internal notes. Only admins see internal notes. Statuses are `open`, `in_progress`, `resolved`, `closed`; any admin transition is allowed. Platform admins can provision companies with secure activation invitations and receive persisted real-time notifications for client tickets/comments. Password reset and general user administration remain outside scope. Both roles can attach supported files to requests and messages.
 
 Tenant identity always comes from the current authenticated database user. Ticket creation/status/assignment and their audit entries commit together in a MongoDB transaction. Transaction retries preserve history for concurrent ticket changes. Sessions regenerate at login, expire after 12 hours, and recheck active users and roles on protected requests. The browser clears tenant caches when sessions expire or users sign out. Anonymous users are redirected to `/login`; successful login restores the requested path, query string and fragment. Authenticated visits to `/login` and unknown routes redirect to the overview. Client-only ticket creation has a dedicated role guard; API authorization remains authoritative.
 
@@ -104,7 +104,7 @@ Read [the UX audit and plan](docs/UI_UX_AUDIT.md) and [the design system](docs/D
 
 - `/register` creates a separate company and its initial client account; `/activate` accepts a single-use invitation. Email ownership is explicitly unverified.
 - Platform admins have a Clients page with search, client/ticket counts, creation and pending invitation resend. Existing accounts/passwords are preserved.
-- Admins receive persisted notifications for client tickets and public comments. The header bell shows unread counts, supports individual/all reads and navigates to the matching ticket. Offline notifications return after login; repeated socket hints do not append duplicates.
+- Admins receive persisted notifications for client tickets and public comments. Clients receive notifications for admin-created requests, public admin replies and status changes; internal activity never notifies clients. The header bell shows unread counts, supports individual/all reads and navigates to the matching ticket. Offline notifications return after login; repeated socket hints do not append duplicates.
 - Socket.IO shares the existing session and checks active admin roles. The same Node HTTP server serves `/api` and `/socket.io`; the Vite proxy includes WebSocket support. Production must proxy both paths.
 - Clients can comment only on their company's tickets. Internal notes remain admin-only. Conversations display author roles and timestamps, while status/assignment activity remains in the history.
 
@@ -144,9 +144,9 @@ Admins open a client in **Clients** to view its status board. Create requests on
 
 The header can close/reopen the desktop sidebar and remembers the choice in this browser. Mobile retains its navigation drawer. Read [board authorization, APIs, archive policy and limitations](docs/CLIENT_BOARD.md).
 
-## Request images
+## Request and message attachments
 
-Attach up to **3 JPEG, PNG or WebP images (5 MB each)** when creating a client request or an admin board request. Authorized admins and the request's company can view them in request details. Images are resized and stored privately in MongoDB with the ticket transaction; no storage account or new environment variables are needed. See [upload limits, storage and permission checks](docs/REQUEST_IMAGES.md).
+Both roles can attach up to **3 files per request or message**: JPEG/PNG/WebP images (5 MiB each), PDF/TXT documents or MP4/WebM videos (10 MiB each). Authorized users view images/videos or download documents from request details. Internal-note attachments remain admin-only. Files are stored privately in MongoDB in the parent transaction; existing images remain compatible. No new environment variables are needed. See [upload limits, storage and permission checks](docs/REQUEST_IMAGES.md).
 
 ## Environment-specific demo emails
 

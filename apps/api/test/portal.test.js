@@ -694,7 +694,7 @@ describe('admin client request boards', () => {
     expect(history.every((event) => event.actorRole === 'platform_admin')).toBe(
       true,
     );
-    expect(await Notification.countDocuments()).toBe(0);
+    expect(await Notification.countDocuments()).toBe(1);
     expect((await clientA.get(`/api/tickets/${saved._id}`)).status).toBe(200);
     expect((await clientB.get(`/api/tickets/${saved._id}`)).status).toBe(404);
     expect(

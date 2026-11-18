@@ -10,18 +10,23 @@ export default function BoardColumn({
   companyId,
   status,
   archived,
+  filters = {},
   dragging,
   onDrop,
   onCreate,
   ...cardProps
 }) {
+  const params = new URLSearchParams(
+    Object.entries(filters).filter(([, value]) => value),
+  );
+  const suffix = params.size ? `&${params}` : '';
   const query = useInfiniteQuery({
-    queryKey: ['board', companyId, archived, status],
+    queryKey: ['board', companyId, archived, status, filters],
     initialPageParam: 1,
     queryFn: async ({ pageParam, signal }) =>
       (
         await api.get(
-          `/companies/${companyId}/tickets?status=${status}&archived=${archived}&page=${pageParam}`,
+          `/companies/${companyId}/tickets?status=${status}&archived=${archived}&page=${pageParam}${suffix}`,
           { signal },
         )
       ).data,

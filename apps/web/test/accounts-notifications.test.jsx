@@ -190,10 +190,10 @@ describe('account forms', () => {
   });
 });
 describe('notification drawer', () => {
-  it('marks the clicked notification read and navigates to its actual ticket', async () => {
+  it('shows a scrollable client notification list and navigates to its actual ticket after marking it read', async () => {
     mount(
       <>
-        <NotificationBell user={{ id: 'admin' }} />
+        <NotificationBell user={{ id: 'client', role: 'client_user' }} />
         <Routes>
           <Route path="/tickets/ticket-id" element={<h1>Correct ticket</h1>} />
         </Routes>
@@ -202,6 +202,9 @@ describe('notification drawer', () => {
     fireEvent.click(
       await screen.findByRole('button', { name: 'Notifications, 1 unread' }),
     );
+    expect(
+      await screen.findByRole('region', { name: 'Notification list' }),
+    ).toBeTruthy();
     fireEvent.click(await screen.findByText('New service request'));
     await waitFor(() =>
       expect(api.patch).toHaveBeenCalledWith(

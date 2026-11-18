@@ -162,7 +162,12 @@ const notificationSchema = new Schema(
     eventKey: { type: String, required: true, immutable: true },
     type: {
       type: String,
-      enum: ['ticket_created', 'client_comment'],
+      enum: [
+        'ticket_created',
+        'client_comment',
+        'admin_reply',
+        'status_changed',
+      ],
       required: true,
       immutable: true,
     },
@@ -208,19 +213,40 @@ const imageSchema = new Schema(
       required: true,
       immutable: true,
     },
-    name: { type: String, required: true, immutable: true },
+    // Existing image documents have no activityId/kind and remain public ticket-level images.
+    activityId: {
+      type: Schema.Types.ObjectId,
+      ref: 'TicketActivity',
+      default: null,
+      immutable: true,
+    },
+    kind: {
+      type: String,
+      enum: ['image', 'video', 'file'],
+      default: 'image',
+      immutable: true,
+    },
+    name: { type: String, required: true, maxlength: 120, immutable: true },
     contentType: {
       type: String,
-      enum: ['image/webp'],
+      enum: [
+        'image/webp',
+        'video/mp4',
+        'video/webm',
+        'application/pdf',
+        'text/plain',
+      ],
       required: true,
       immutable: true,
     },
-    size: { type: Number, required: true, max: 2 * 1024 * 1024 },
-    width: { type: Number, required: true },
-    height: { type: Number, required: true },
+    size: { type: Number, required: true, max: 10 * 1024 * 1024 },
+    width: { type: Number },
+    height: { type: Number },
     data: { type: Buffer, required: true, select: false, immutable: true },
   },
   { timestamps: true },
 );
 imageSchema.index({ ticketId: 1, organisationId: 1 });
+imageSchema.index({ ticketId: 1, activityId: 1, organisationId: 1 });
+// Preserve the existing collection/model so deployed images need no migration.
 export const TicketImage = model('TicketImage', imageSchema);

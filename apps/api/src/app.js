@@ -36,7 +36,10 @@ export function createApp({
   app.use(
     helmet({
       contentSecurityPolicy: {
-        directives: { imgSrc: ["'self'", 'data:', 'blob:'] },
+        directives: {
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          mediaSrc: ["'self'", 'blob:'],
+        },
       },
     }),
   );

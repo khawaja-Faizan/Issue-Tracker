@@ -36,25 +36,33 @@ export function attachNotifications(
     const user = await User.findOne({
       _id: req.session.userId,
       active: true,
-      role: 'platform_admin',
-    }).select('_id');
+    }).select('_id role organisationId');
     if (
       !user ||
-      (socket.data.userId && socket.data.userId !== String(user._id))
+      !['platform_admin', 'client_user'].includes(user.role) ||
+      (user.role === 'client_user' && !user.organisationId) ||
+      (socket.data.userId &&
+        (socket.data.userId !== String(user._id) ||
+          socket.data.role !== user.role ||
+          socket.data.organisationId !== String(user.organisationId || '')))
     )
-      throw new Error('Admin access required');
-    return String(user._id);
+      throw new Error('Notification access required');
+    return {
+      userId: String(user._id),
+      role: user.role,
+      organisationId: String(user.organisationId || ''),
+    };
   }
   io.use(async (socket, next) => {
     try {
-      socket.data.userId = await authenticate(socket);
+      Object.assign(socket.data, await authenticate(socket));
       next();
     } catch {
-      next(new Error('Admin authentication required'));
+      next(new Error('Authentication required'));
     }
   });
   io.on('connection', (socket) => {
-    socket.join(`admin:${socket.data.userId}`);
+    socket.join(`recipient:${socket.data.userId}`);
     socket.join(`session:${socket.request.sessionID}`);
     // Idle sockets are also checked so disabling an account does not leave a permanent channel open.
     const timer = setInterval(() => {
@@ -64,11 +72,23 @@ export function attachNotifications(
     socket.on('disconnect', () => clearInterval(timer));
   });
   async function deliver(userId, event, payload) {
-    const sockets = await io.in(`admin:${userId}`).fetchSockets();
+    const sockets = await io.in(`recipient:${userId}`).fetchSockets();
     for (const socket of sockets) {
       try {
-        await authenticate(socket, true);
-        socket.emit(event, payload);
+        const identity = await authenticate(socket, true);
+        if (
+          identity.role === 'client_user' &&
+          payload.organisationId &&
+          identity.organisationId !== String(payload.organisationId)
+        )
+          continue;
+        // Organisation context validates delivery but is not exposed in the safe socket payload.
+        socket.emit(
+          event,
+          event === 'notification:created'
+            ? safeNotification(payload)
+            : payload,
+        );
       } catch {
         socket.disconnect(true);
       }
@@ -79,7 +99,7 @@ export function attachNotifications(
       await deliver(
         String(notification.recipientId),
         'notification:created',
-        safeNotification(notification),
+        notification,
       );
   };
   app.locals.notifyRead = (userId) => {

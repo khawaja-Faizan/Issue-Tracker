@@ -285,3 +285,27 @@ describe('admin client board interactions', () => {
     ).toBeTruthy();
   });
 });
+
+it('exposes admin board filters and sends literal search to the company-scoped API', async () => {
+  mount();
+  await screen.findByText('Access request');
+  expect(
+    screen.getByRole('combobox', { name: 'Filter board status' }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole('combobox', { name: 'Filter board priority' }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole('combobox', { name: 'Filter board assignee' }),
+  ).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Search board requests'), {
+    target: { value: 'Access' },
+  });
+  await waitFor(() =>
+    expect(
+      api.get.mock.calls.some(([path]) => path.includes('search=Access')),
+    ).toBe(true),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+  expect(screen.getByLabelText('Search board requests').value).toBe('');
+});

@@ -1,12 +1,11 @@
+import { storeAttachments } from './attachments.js';
 import mongoose from 'mongoose';
-import { notifyAdmins, publishCommitted } from './notifications.js';
 import {
-  Organisation,
-  Ticket,
-  TicketActivity,
-  TicketImage,
-  User,
-} from '../models.js';
+  notifyAdmins,
+  notifyClients,
+  publishCommitted,
+} from './notifications.js';
+import { Organisation, Ticket, TicketActivity, User } from '../models.js';
 
 function httpError(status, message) {
   const error = new Error(message);
@@ -26,12 +25,13 @@ export async function createCompanyTicket(
   organisationId,
   user,
   images = [],
+  publish,
 ) {
   if (user.role !== 'platform_admin')
     throw httpError(403, 'Admin access required');
   if (!(await Organisation.exists({ _id: organisationId })))
     throw httpError(404, 'Client not found');
-  return persistTicket(input, user, organisationId, undefined, images);
+  return persistTicket(input, user, organisationId, publish, images);
 }
 
 async function persistTicket(input, user, organisationId, publish, images) {
@@ -51,15 +51,7 @@ async function persistTicket(input, user, organisationId, publish, images) {
       [{ ...input, organisationId, createdBy: user._id }],
       { session },
     );
-    if (images.length)
-      await TicketImage.create(
-        images.map((image) => ({
-          ...image,
-          ticketId: ticket._id,
-          organisationId: ticket.organisationId,
-        })),
-        { session, ordered: true },
-      );
+    await storeAttachments(images, ticket, session);
     await TicketActivity.create(
       [
         {
@@ -101,7 +93,12 @@ async function persistTicket(input, user, organisationId, publish, images) {
             eventKey: `ticket:${ticket._id}:created`,
             session,
           })
-        : [];
+        : await notifyClients({
+            ticket,
+            type: 'ticket_created',
+            eventKey: `ticket:${ticket._id}:created`,
+            session,
+          });
     return { ticket, notifications };
   });
   await publishCommitted(result.notifications, publish);
@@ -114,15 +111,15 @@ async function persistTicket(input, user, organisationId, publish, images) {
  * The callback returns activity fields, or null when nothing actually changed.
  * Keep side effects such as emails outside this callback because it may run again.
  */
-async function updateWithActivity(id, user, update, scope = {}) {
-  return mongoose.connection.transaction(async (session) => {
+async function updateWithActivity(id, user, update, scope = {}, publish) {
+  const result = await mongoose.connection.transaction(async (session) => {
     const ticket = await Ticket.findOne({ _id: id, ...scope }).session(session);
     if (!ticket) throw httpError(404, 'Ticket not found');
     const activity = await update(ticket, session);
     // Retrying an unchanged status/assignee must not add a misleading duplicate event.
-    if (!activity) return ticket;
+    if (!activity) return { ticket, notifications: [] };
     await ticket.save({ session });
-    await TicketActivity.create(
+    const [event] = await TicketActivity.create(
       [
         {
           ticketId: ticket._id,
@@ -134,12 +131,23 @@ async function updateWithActivity(id, user, update, scope = {}) {
       ],
       { session },
     );
-    return ticket;
+    const notifications =
+      activity.type === 'status_changed'
+        ? await notifyClients({
+            ticket,
+            type: 'status_changed',
+            eventKey: `status:${event._id}`,
+            session,
+          })
+        : [];
+    return { ticket, notifications };
   });
+  await publishCommitted(result.notifications, publish);
+  return result.ticket;
 }
 
 /** Change status and preserve its previous value in the same transaction. */
-export function changeTicketStatus(id, status, user, scope) {
+export function changeTicketStatus(id, status, user, scope, publish) {
   return updateWithActivity(
     id,
     user,
@@ -155,6 +163,7 @@ export function changeTicketStatus(id, status, user, scope) {
       };
     },
     scope,
+    publish,
   );
 }
 

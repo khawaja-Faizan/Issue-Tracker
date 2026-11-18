@@ -1,4 +1,11 @@
-import { parseRequestImages, normalizeImages } from '../middleware/images.js';
+import {
+  attachmentMetadataFields,
+  readAttachment,
+} from '../services/attachments.js';
+import {
+  parseRequestImages,
+  normalizeAttachments,
+} from '../middleware/images.js';
 import { addComment } from '../services/comments.js';
 import { Router } from 'express';
 import {
@@ -24,6 +31,20 @@ import {
   validId,
 } from '../security.js';
 const router = Router();
+// Reject cross-company multipart replies before buffering or decoding their files.
+async function authorizeReplyUpload(req, res, next) {
+  if (!req.is('multipart/form-data')) return next();
+  try {
+    if (
+      !(await Ticket.exists({ _id: req.params.id, ...ticketScope(req.user) }))
+    )
+      return res.status(404).json({ error: 'Ticket not found' });
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
 router.post(
   '/tickets',
   requireAuth,
@@ -42,7 +63,7 @@ router.post(
         input,
         req.user,
         req.app.locals.publishNotifications,
-        await normalizeImages(req.files),
+        await normalizeAttachments(req.files),
       );
       res.status(201).json({ ticket });
     } catch (e) {
@@ -186,14 +207,35 @@ router.get('/tickets/:id', requireAuth, validId, async (req, res, next) => {
       .populate('actorId', 'name role')
       .sort({ createdAt: 1, _id: 1 })
       .lean();
-    const images = await TicketImage.find({
+    // Fetch only files from visible activities; internal filenames must never enter a client response.
+    const attachments = await TicketImage.find({
       ticketId: ticket._id,
       organisationId: ticket.organisationId?._id,
+      $or: [
+        { activityId: null },
+        { activityId: { $in: activities.map((activity) => activity._id) } },
+      ],
     })
-      .select('name size width height')
+      .select(attachmentMetadataFields)
       .sort({ createdAt: 1, _id: 1 })
       .lean();
-    res.json({ ticket, activities, images });
+    const ticketAttachments = attachments.filter(
+      (attachment) => !attachment.activityId,
+    );
+    res.json({
+      ticket,
+      attachments: ticketAttachments,
+      images: ticketAttachments.filter(
+        (attachment) => (attachment.kind || 'image') === 'image',
+      ),
+      activities: activities.map((activity) => ({
+        ...activity,
+        attachments: attachments.filter(
+          (attachment) =>
+            String(attachment.activityId) === String(activity._id),
+        ),
+      })),
+    });
   } catch (e) {
     next(e);
   }
@@ -208,7 +250,13 @@ router.patch(
   async (req, res, next) => {
     try {
       const { status } = validate(updateSchema, req.body);
-      const ticket = await changeTicketStatus(req.params.id, status, req.user);
+      const ticket = await changeTicketStatus(
+        req.params.id,
+        status,
+        req.user,
+        undefined,
+        req.app.locals.publishNotifications,
+      );
       res.json({ ticket });
     } catch (e) {
       next(e);
@@ -235,6 +283,8 @@ router.post(
   requireAuth,
   requireAdmin,
   validId,
+  authorizeReplyUpload,
+  parseRequestImages,
   async (req, res, next) => {
     try {
       const input = validate(noteSchema, req.body);
@@ -243,6 +293,7 @@ router.post(
         req.user,
         input,
         req.app.locals.publishNotifications,
+        await normalizeAttachments(req.files),
       );
       res.status(201).json({ activity });
     } catch (e) {
@@ -255,6 +306,8 @@ router.post(
   '/tickets/:id/comments',
   requireAuth,
   validId,
+  authorizeReplyUpload,
+  parseRequestImages,
   async (req, res, next) => {
     try {
       const input = validate(commentSchema, req.body);
@@ -263,6 +316,7 @@ router.post(
         req.user,
         input,
         req.app.locals.publishNotifications,
+        await normalizeAttachments(req.files),
       );
       res.status(201).json({ activity });
     } catch (error) {
@@ -271,37 +325,18 @@ router.post(
   },
 );
 
-// Never expose a public/static upload URL: both the parent ticket and binary share tenant scope.
+// Legacy image links and new attachment links share exactly the same authorization.
 router.get(
   '/tickets/:id/images/:imageId',
   requireAuth,
   validId,
-  async (req, res, next) => {
-    try {
-      const ticket = await Ticket.findOne({
-        _id: req.params.id,
-        ...ticketScope(req.user),
-      })
-        .select('organisationId')
-        .lean();
-      if (!ticket || !/^[a-f\d]{24}$/i.test(req.params.imageId))
-        return res.status(404).json({ error: 'Image not found' });
-      const image = await TicketImage.findOne({
-        _id: req.params.imageId,
-        ticketId: ticket._id,
-        organisationId: ticket.organisationId,
-      }).select('+data');
-      if (!image) return res.status(404).json({ error: 'Image not found' });
-      res.set({
-        'Content-Type': image.contentType,
-        'Content-Disposition': 'inline; filename="request-image.webp"',
-        'X-Content-Type-Options': 'nosniff',
-      });
-      res.send(Buffer.from(image.data));
-    } catch (error) {
-      next(error);
-    }
-  },
+  readAttachment,
+);
+router.get(
+  '/tickets/:id/attachments/:attachmentId',
+  requireAuth,
+  validId,
+  readAttachment,
 );
 
 export default router;

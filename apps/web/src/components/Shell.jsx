@@ -192,7 +192,7 @@ export default function Shell({ user, onLogout, children }) {
                 <SafetyCertificateOutlined /> Client workspace
               </span>
             )}
-            {admin && <NotificationBell user={user} />}
+            <NotificationBell user={user} />
             <span className="header-divider" />
             <Dropdown
               trigger={['click']}

@@ -1,3 +1,5 @@
+import AttachmentPicker from '../attachments/AttachmentPicker.jsx';
+import { postRequest } from '../attachments/request.js';
 import RequestImages from '../attachments/RequestImages.jsx';
 import { useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -84,8 +86,11 @@ export default function TicketDetail({ user }) {
   const noteMutation = useMutation({
     mutationFn: (values) =>
       admin
-        ? api.post(`/tickets/${id}/notes`, values)
-        : api.post(`/tickets/${id}/comments`, { message: values.message }),
+        ? postRequest(`/tickets/${id}/notes`, values)
+        : postRequest(`/tickets/${id}/comments`, {
+            message: values.message,
+            attachments: values.attachments,
+          }),
     ...options('note', admin ? 'Note added' : 'Comment added'),
     onSuccess: () => {
       noteForm.resetFields();
@@ -140,7 +145,11 @@ export default function TicketDetail({ user }) {
               </span>
             </div>
           </Card>
-          <RequestImages ticketId={ticket._id} images={data.images} />
+          <RequestImages
+            ticketId={ticket._id}
+            attachments={data.attachments}
+            images={data.images}
+          />
           <Card
             className="detail-card conversation-card"
             title="Conversation"
@@ -181,6 +190,11 @@ export default function TicketDetail({ user }) {
                       </span>
                     )}
                     <p className="activity-text">{activity.message}</p>
+                    <RequestImages
+                      ticketId={ticket._id}
+                      attachments={activity.attachments}
+                      compact
+                    />
                   </article>
                 ))}
               </div>
@@ -225,6 +239,11 @@ export default function TicketDetail({ user }) {
                         {activity.type.replaceAll('_', ' ')}
                       </span>
                       <p className="activity-text">{activity.message}</p>
+                      <RequestImages
+                        ticketId={ticket._id}
+                        attachments={activity.attachments}
+                        compact
+                      />
                     </article>
                   ),
                 }))}
@@ -266,6 +285,9 @@ export default function TicketDetail({ user }) {
                   showCount
                   placeholder="Share an update or leave a note for the team…"
                 />
+              </Form.Item>
+              <Form.Item name="attachments">
+                <AttachmentPicker disabled={noteMutation.isPending} />
               </Form.Item>
               <div className="response-footer">
                 {admin && (

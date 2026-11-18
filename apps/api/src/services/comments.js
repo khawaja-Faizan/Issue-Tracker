@@ -1,10 +1,15 @@
+import { storeAttachments } from './attachments.js';
 import mongoose from 'mongoose';
 import { Ticket, TicketActivity } from '../models.js';
 import { ticketScope } from '../security.js';
-import { notifyAdmins, publishCommitted } from './notifications.js';
+import {
+  notifyAdmins,
+  notifyClients,
+  publishCommitted,
+} from './notifications.js';
 
 /** Append immutable activity after checking company access; clients can only post public replies. */
-export async function addComment(id, user, input, publish) {
+export async function addComment(id, user, input, publish, attachments = []) {
   const result = await mongoose.connection.transaction(async (session) => {
     const ticket = await Ticket.findOne({
       _id: id,
@@ -32,6 +37,7 @@ export async function addComment(id, user, input, publish) {
       ],
       { session },
     );
+    await storeAttachments(attachments, ticket, session, activity._id);
     const notifications =
       user.role === 'client_user'
         ? await notifyAdmins({
@@ -40,7 +46,14 @@ export async function addComment(id, user, input, publish) {
             eventKey: `comment:${activity._id}`,
             session,
           })
-        : [];
+        : activity.visibility === 'public'
+          ? await notifyClients({
+              ticket,
+              type: 'admin_reply',
+              eventKey: `comment:${activity._id}`,
+              session,
+            })
+          : [];
     return { activity, notifications };
   });
   await publishCommitted(result.notifications, publish);
