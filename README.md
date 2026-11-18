@@ -77,7 +77,7 @@ npm run build
 
 Use `npm run format` to apply Prettier. `npm run test:smoke` separately exposes successful login, ticket creation and company provisioning; these cases already run inside `npm test`. API tests use disposable MongoDB, synthetic data and fake invitation delivery, never configured Atlas databases. First use may download a MongoDB binary and requires local process/listener permission. Frontend tests use jsdom/mocked transport rather than a deployed browser session.
 
-The recorded release run passed 143 tests (80 backend, 63 frontend), formatting, lint and production build; eight focused configuration checks were run after the owner's script-alias change. Execution scopes, CI evidence and warnings are maintained in item 04. GitHub Actions defines checks, a Docker build and the dedicated smoke job; a workflow definition alone is not a successful remote run.
+The latest pre-deployment run passed 143 tests (80 backend, 63 frontend), formatting, lint, production build and 15 actual-backend Chrome checkpoints using disposable data. The production dependency audit reports zero known advisories; five high-severity development-tooling findings remain disclosed. Execution scopes, CI evidence and warnings are maintained in item 04. GitHub Actions defines checks, a Docker build and the dedicated smoke job; a workflow definition alone is not a successful remote run.
 
 For hosted deployment, build with `npm ci && npm run build`, then `npm start`. In production one Express service serves the frontend build, API and sockets; production variables come from the host, not local files. Full deployment, security, backup/restore and rollback instructions are in item 05.
 

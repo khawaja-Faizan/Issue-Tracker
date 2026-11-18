@@ -46,7 +46,7 @@ For an incident: check health and deployment revision; inspect sanitized startup
 
 The owner used MongoDB Database Tools 100.20.1 to dump `zartash_dev` into a compressed private archive and restore it through namespace mapping into isolated `zartash_restore_dev`. No `--drop` was used. All 36 document counts matched and activity/attachment parent links were verified with read-only queries. A permission failure was resolved by granting `readWrite` specifically on the destination database.
 
-Exact sanitized commands, archive fingerprint and comparison table are included in [the recorded restore demonstration](#recorded-restore-demonstration) below. The private configuration/archive remain Git-ignored. Do not rerun an insert restore into an already populated target or replace a live database without a separately approved recovery plan. Application login, opening a recovered file and recovered-copy isolation checks remain pending.
+Exact sanitized commands, archive fingerprint and comparison table are included in [the recorded restore demonstration](#recorded-development-restore-demonstration) below. The private configuration/archive remain Git-ignored. Do not rerun an insert restore into an already populated target or replace a live database without a separately approved recovery plan. Application login, opening a recovered file and recovered-copy isolation checks remain pending.
 
 For routine operation, agree a backup frequency/retention policy and recovery objectives with the owner; choose Atlas capabilities appropriate to its tier or a reviewed scheduled logical backup. Use suitable database-scoped permissions and private/encrypted off-host storage. Record each recovery exercise, including a known request and file. Compression alone is not encryption. No automated schedule or production recovery-time guarantee is claimed.
 
@@ -66,7 +66,7 @@ For an empty synthetic review database, deliberately configure `SEED_ADMIN_PASSW
 
 Local invitation testing can explicitly opt into `DEV_ACTIVATION_LINKS=true`; this exposes one-time links only to authenticated admins in local development. It is disabled in production. Hosted invitations need an allowed, verified delivery path. Public registration/sign-in do not need SMTP, and registration does not prove email ownership.
 
-## Recorded restore demonstration
+## Recorded development restore demonstration
 
 **Status: DATABASE-LEVEL RESTORE VERIFIED. Application-level recovery checks remain pending.**
 
@@ -78,7 +78,7 @@ Local invitation testing can explicitly opt into `DEV_ACTIVATION_LINKS=true`; th
 - Tools: MongoDB Database Tools `100.20.1` (`mongodump` and `mongorestore`).
 - Backup interval in user-provided logs: 14:41:10–14:41:11 PKT (UTC+05:00).
 - Read-only database verification: 09:55:10 UTC / 14:55:10 PKT.
-- Backup archive: `backups/restore-demo/dev.archive.gz` (private and Git-ignored).
+- Historical backup archive: `backups/restore-demo/dev.archive.gz` (private and Git-ignored at verification). The owner later removed the old development backup/configuration during folder cleanup; the recorded fingerprint and verified results below remain historical evidence.
 - Archive size: 38605 bytes.
 - Archive SHA-256: `3dbeac112e9bd0f14c8c552a2cc1f69c723e9bbb33181a560f279399db1bbda0`.
 
@@ -140,3 +140,55 @@ Additional read-only checks found **zero activity records without a parent ticke
 - [ ] Capture sanitised screenshots or terminal evidence without connection strings, passwords, tokens or private customer content.
 
 Do not describe these remaining checks as passed until they have been executed. No staging recovery, destructive database operations or staging writes were performed in this demonstration.
+
+## Recorded staging backup
+
+**Status: BACKUP REPORTED BY OWNER; LOCAL ARCHIVE EXISTS AND GZIP INTEGRITY CHECK PASSED. Staging restore and application recovery are not yet verified.**
+
+- Source database: `zartash_staging`.
+- Intended isolated recovery destination: `zartash_restore_staging`.
+- Backup archive: `backups/restore-demo-staging/staging.archive.gz` (private, Git-ignored, excluded from the submission ZIP).
+- Private tool configuration: `backups/restore-demo-staging/staging-backup.yml` (not included in the submission).
+- Archive file modification time: 18 November 2026, 16:22:53 PKT (UTC+05:00).
+- Compressed size: 2485 bytes.
+- Archive SHA-256: `68ed17976c10dd4c79f4dfd9588d175409e0c0dd01a85bcc6c3550cbae2fbd3d`.
+- Local inspection: gzip was fully read to validate its checksum without printing or storing database contents. This confirms a readable, non-empty gzip stream; it does not prove a complete MongoDB backup or successful restore.
+
+The owner reports completing the staging backup. No dump completion log or per-collection snapshot counts were supplied for this staging run. The earlier configuration-path failure occurred before the corrected command; it is not a successful-backup log. Do not substitute the 36 historical development documents for staging counts.
+
+### Staging commands
+
+Backup command matching the current local file layout:
+
+```bash
+/Users/selteq/Documents/Faizan/projects/mongodb-database-tools-macos-x86_64-100.20.1/bin/mongodump \
+  --config=backups/restore-demo-staging/staging-backup.yml \
+  --db=zartash_staging \
+  --archive=backups/restore-demo-staging/staging.archive.gz \
+  --gzip
+```
+
+Prepared restore command, **not recorded as successfully executed**:
+
+```bash
+/Users/selteq/Documents/Faizan/projects/mongodb-database-tools-macos-x86_64-100.20.1/bin/mongorestore \
+  --config=backups/restore-demo-staging/staging-backup.yml \
+  --archive=backups/restore-demo-staging/staging.archive.gz \
+  --gzip \
+  --nsInclude='zartash_staging.*' \
+  --nsFrom='zartash_staging.*' \
+  --nsTo='zartash_restore_staging.*' \
+  --stopOnError
+```
+
+Restore only into a fresh, isolated destination with appropriate database-scoped permissions. Avoid source updates during the simple demonstration backup. Do not rerun the backup over retained evidence or insert a restore into an already populated destination without a reviewed plan. No staging restore, deletion, overwrite or credential change was performed while preparing this record.
+
+### Remaining staging recovery evidence
+
+- [ ] Record the successful dump completion summary and expected collection counts.
+- [ ] Record the restore completion summary for `zartash_restore_staging`, including failures if any.
+- [ ] Compare restored counts and a known request, its history and attachment.
+- [ ] Verify recovered application login and company/internal-note/file isolation.
+- [ ] Retain sanitized evidence without connection strings, passwords, tokens or actual private record contents.
+
+The earlier development-to-isolated-copy demonstration remains the verified database-level restore evidence. A staging archive alone is not an additional verified restore.
