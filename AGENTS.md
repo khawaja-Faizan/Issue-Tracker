@@ -6,7 +6,7 @@ This is a JavaScript-only MERN monorepo. Do not add TypeScript.
 
 - `apps/web`: React + Vite + Ant Design frontend.
 - `apps/api`: Express + Mongoose API, sessions, tenant authorization, seed script.
-- `docs`: product notes, ADRs, operations and roadmap.
+- `docs/submission`: only the required running demo, two-page design PDF, quality evidence, operations and delivery summary. README is submission item 01.
 
 ## Non-negotiable engineering rules
 
@@ -37,13 +37,13 @@ Read `AGENTS.md`, `README.md`, and all files in `docs/`. Inspect the project arc
 - Keep frontend pages focused, reuse shared components, invalidate all affected ticket summaries on mutation, and clear tenant query data on session changes without destroying the active session observer.
 - Tests must never use the configured Atlas database. Live database writes, demo seeding, credential resets and destructive operations require explicit authorization.
 - Seed operations insert missing synthetic records and preserve existing users' credentials, roles and activation state. Do not use seeding to administer existing users.
-- Update tests and documentation for behavior changes. Record verification limits honestly in `docs/VERIFICATION.md`.
+- Update tests and documentation for behavior changes. Record verification limits honestly in `docs/submission/04_QUALITY_EVIDENCE.md`.
 
 The initial inspect-only instruction above applies to an initial review. Explicit subsequent authorization to implement changes, as in this cleanup task, permits implementation without repeating that review approval gate.
 
 ## Workspace design conventions
 
-- UI redesign is authorized for the product-design task. Follow `docs/DESIGN_SYSTEM.md` and use the shared tokens/primitives instead of ad hoc page themes.
+- UI redesign is authorized for the product-design task. Follow `docs/submission/03_PRODUCT_DESIGN_NOTES.pdf` and use the shared tokens/primitives instead of ad hoc page themes.
 - Admin business context is a read filter, never a security boundary. Validate admin filter IDs, discard client context overrides and apply the same scope to tickets, totals and charts.
 - Business-scoped query keys must include the selected organisation. Do not show previous-company placeholder data during a switch. Reset queue filters/page when switching businesses.
 - Keep chart values backed by API aggregates with readable text equivalents. Preserve current statuses, priorities, activity visibility and admin-only write rules.
@@ -51,7 +51,7 @@ The initial inspect-only instruction above applies to an initial review. Explici
 
 ## Accounts and real-time conventions
 
-- Account/notification expansion is authorized. Follow `docs/ACCOUNTS_NOTIFICATIONS.md` and keep public registration strict: no user-supplied role or organisation ID, no automatic joining of existing companies and no email-ownership verification claims.
+- Account/notification expansion is authorized. Follow `docs/submission/05_OPERATIONS_HANDOVER.md` and keep public registration strict: no user-supplied role or organisation ID, no automatic joining of existing companies and no email-ownership verification claims.
 - Company/client creation and activation must use MongoDB transactions. Admin-created clients are inactive and activation-pending; never reset/reactivate disabled existing accounts through invitation APIs.
 - Store activation digests only; enforce single use/expiry. Never log tokens/passwords or send plaintext passwords. Development link exposure requires explicit opt-in and is forbidden in production. Tests use injected fake delivery, never real SMTP.
 - Persist per-recipient notifications in the same transaction as client ticket/comment activity. Publish socket hints only after commit; clients cannot choose recipients or rooms. Revalidate active identity, role and organisation before socket delivery and disconnect on logout/rotation.
@@ -68,21 +68,21 @@ The initial inspect-only instruction above applies to an initial review. Explici
 ## Appearance conventions
 
 - Support only Olive, Classic and Dark through the shared appearance provider/selector. Use semantic CSS variables for custom surfaces/charts and matching Ant Design tokens; preserve component layout and status meanings.
-- Follow `docs/THEMES.md`. Keep the first-paint bootstrap and context allowlist/storage key aligned. Treat appearance as browser-local preference, never tenant identity or authentication state.
+- Follow `docs/submission/03_PRODUCT_DESIGN_NOTES.pdf`. Keep the first-paint bootstrap and context allowlist/storage key aligned. Treat appearance as browser-local preference, never tenant identity or authentication state.
 - Keep static Ant Design feedback themed through the root holder configuration, clean up storage/media-query listeners and honor reduced motion. Verify public pages, admin/client workflows and narrow layouts after palette changes.
 
 - Signed-in appearance controls belong in Profile menu → Settings → Theme. Keep draft previews isolated until Apply, support Cancel, and label preview data as illustrative. Public account pages retain the shared immediate selector. Do not add placeholder settings sections for unimplemented features.
 
 ## Client board conventions
 
-- Follow `docs/CLIENT_BOARD.md`. Admin board URLs are authoritative; validate the company and scope every mutation by both organisation and ticket IDs. Keep client creation on its existing session-scoped endpoint; use the separate admin-only board endpoint for on-behalf creation.
+- Follow `docs/submission/03_PRODUCT_DESIGN_NOTES.pdf`. Admin board URLs are authoritative; validate the company and scope every mutation by both organisation and ticket IDs. Keep client creation on its existing session-scoped endpoint; use the separate admin-only board endpoint for on-behalf creation.
 - Preserve transactional activity for creation, initial assignment, status moves, assignment clearing and archive/restore. Archive is reversible board organization, never deletion or a tenant visibility change. Existing client lists/history and dashboard totals keep archived records.
 - Page each status column, include company/status/archive view in query keys, refresh all affected summaries after writes and keep failed writes in place. Native drag must have keyboard/touch Move to controls. Do not claim native touch dragging or real-time admin-to-admin status broadcasts.
 - Keep desktop sidebar visibility browser-local and preserve the mobile drawer. The Settings section label is Theme; preview/apply/cancel behavior remains unchanged.
 
 ## Attachment conventions
 
-- Follow `docs/REQUEST_IMAGES.md`. Keep attachment reads behind ticket/company and activity-visibility authorization; never add a public static uploads directory. Store bounded supported attachments and metadata in the same transaction as ticket/comment history and notifications. Preserve legacy TicketImage records and image links.
+- Follow `docs/submission/04_QUALITY_EVIDENCE.md`. Keep attachment reads behind ticket/company and activity-visibility authorization; never add a public static uploads directory. Store bounded supported attachments and metadata in the same transaction as ticket/comment history and notifications. Preserve legacy TicketImage records and image links.
 - Require a trusted Origin for multipart ticket/comment uploads, authorize before parsing, validate decoded raster content, document/video signatures and UTF-8 text and preserve strict body schemas. Do not trust MIME/filenames, expose bytes in JSON or retain EXIF metadata.
 - Use the shared multipart helper and authenticated Axios blob viewer; revoke object URLs when no longer used. Keep client and admin board creation compatible with existing JSON payloads.
 - The owner's latest verification preference overrides the earlier blanket check rule for incremental changes: run relevant tests and changed-source lint/format checks; reserve the full suite/build/browser sweep for a release or changes that warrant them. Record exactly which checks ran.
@@ -95,6 +95,10 @@ The initial inspect-only instruction above applies to an initial review. Explici
 
 ## Local environment profiles
 
-- Use `npm run dev:development` (also `npm run dev`) or `npm run dev:staging` to select ignored `apps/api/.env.development` or `.env.staging`. Profiles are explicit, independent of Git branch, and must never silently fall back to another database.
-- Document environment variable names in `docs/LOCAL_ENVIRONMENTS.md`; keep only the two active private environment files and do not recreate unused templates. Preserve existing private files; do not derive development credentials by copying staging secrets. Local staging uses local HTTP/runtime settings; Render retains `npm start` and service-managed production variables.
+- Use explicit `npm run dev:development` or `npm run dev:staging` to select ignored `apps/api/.env.development` or `.env.staging`. Profiles are explicit, independent of Git branch, and must never silently fall back to another database.
+- Document environment variable names in `docs/submission/05_OPERATIONS_HANDOVER.md`; keep only the two active private environment files and do not recreate unused templates. Preserve existing private files; do not derive development credentials by copying staging secrets. Local staging uses local HTTP/runtime settings; Render retains `npm start` and service-managed production variables.
 - Shared environment loading belongs in `apps/api/src/loadEnvironment.js`; explicit local values override matching shell exports, while default hosted startup reads service-provided variables only. Keep exactly two active local API files; no generic API or frontend `.env` is needed. Seed profile commands select only; do not run them without database-write authorization. Test profile selection with synthetic temporary files, never Atlas.
+
+- Submission snapshot `c7e447a` changes the root `npm run dev` alias to staging by owner choice. Preserve that choice and document it accurately; use explicit profile commands in reviewer instructions. This is not automatic branch-based environment selection.
+
+- Maintain only the six required submission items: root README plus documents 02–06 in `docs/submission`. Keep AGENTS as working instructions. Consolidate evidence into the quality/operations documents; do not recreate historical logs, optional reports, separate indexes or duplicate design notes.
