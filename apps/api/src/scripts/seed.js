@@ -1,7 +1,8 @@
-import 'dotenv/config';
+import { loadEnvironment } from '../loadEnvironment.js';
 import mongoose from 'mongoose';
 import { seedDemo } from '../services/seed.js';
 try {
+  loadEnvironment();
   if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI required');
   await mongoose.connect(process.env.MONGODB_URI, {
     serverSelectionTimeoutMS: 10000,

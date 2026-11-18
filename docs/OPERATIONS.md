@@ -3,7 +3,7 @@
 ## Deploy
 
 1. Provision MongoDB Atlas database and a least-privilege application user. Restrict network access.
-2. Deploy Node API on an HTTPS-capable managed platform, with environment variables from `apps/api/.env.example` (actual values via platform secret manager).
+2. Deploy Node API on an HTTPS-capable managed platform, with environment variables documented in `LOCAL_ENVIRONMENTS.md` and README (actual values via platform secret manager).
 3. Build frontend with `npm run build -w apps/web` and deploy `apps/web/dist` to static HTTPS hosting.
 4. **Recommended:** serve the API through the same public origin at `/api` using reverse proxy/rewrite. Ensure cookies and proxy headers are configured safely.
 5. Set `NODE_ENV=production`, `COOKIE_SECURE=true`, `TRUST_PROXY=true`, `WEB_ORIGIN=https://your-public-origin.example`.

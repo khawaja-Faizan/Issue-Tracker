@@ -3,12 +3,16 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "node --watch src/server.js",
+    "dev": "npm run dev:development",
     "start": "node src/server.js",
     "seed": "node src/scripts/seed.js",
     "test": "vitest run",
     "lint": "eslint src test",
-    "test:smoke": "vitest run test/smoke.test.js --reporter=verbose"
+    "test:smoke": "vitest run test/smoke.test.js --reporter=verbose",
+    "dev:development": "node --watch src/server.js --environment=development",
+    "dev:staging": "node --watch src/server.js --environment=staging",
+    "seed:development": "node src/scripts/seed.js --environment=development",
+    "seed:staging": "node src/scripts/seed.js --environment=staging"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

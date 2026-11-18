@@ -10,7 +10,7 @@ Use Node.js 20.19+ (Node 22 recommended), npm 10+, and MongoDB Atlas. A local Mo
 npm ci
 ```
 
-For a new checkout only, copy `apps/api/.env.example` to `apps/api/.env` and `apps/web/.env.example` to `apps/web/.env`. Preserve existing environment files and credentials.
+Only two private local environment files are used: `apps/api/.env.development` and `apps/api/.env.staging`. Configure each once with its own Atlas URI and unique session secret using the [environment variable reference](docs/LOCAL_ENVIRONMENTS.md). Preserve existing private files and credentials; never commit them. The frontend uses its built-in `/api` default. `npm start` and `npm run seed` use hosting/shell variables directly.
 
 Configure Atlas network access for your application host and use a least-privilege database user. Store the connection URI in `MONGODB_URI`; URL-encode special characters in URI credentials. Never print the URI or commit environment files.
 
@@ -30,9 +30,15 @@ Frontend `VITE_API_URL` defaults to `/api`. Vite variables are public build-time
 
 ```bash
 # Writes synthetic demo records to the configured database; run deliberately.
-npm run seed
-npm run dev
+npm run seed:development
+npm run dev:development
 ```
+
+Use `npm run dev:staging` to run the local frontend/API against the staging database instead. Stop the running pair before switching; both profiles use ports 5173/4000. `npm run dev` is an alias for development. Local staging still uses `NODE_ENV=development`, local HTTP cookie settings and `WEB_ORIGIN=http://localhost:5173`; the profile name chooses configuration, not the runtime security mode.
+
+Private profile files stay on disk across branch switches. Selection is explicit through the command, independent of the branch; no Git hooks, credential copies between branches or automatic seeding are involved. Explicit profiles override matching shell variables and never fall back to `.env` when missing/incomplete. Frontend `/api` and `/socket.io` proxy to the selected local API, so no separate frontend secret files are necessary. Do not point local frontend `VITE_API_URL` at the hosted development API when using the local staging profile.
+
+`npm run seed:staging` deliberately seeds the staging profile; it writes to the assessment database, so run only when intended. Neither local environment command seeds anything. On Render, continue using `npm start` with service-specific variables, `NODE_ENV=production` and HTTPS cookie settings. Hosted commands do not load local environment files; local profiles do not change Render or CI configuration. See [local environment profiles](docs/LOCAL_ENVIRONMENTS.md).
 
 Frontend: http://localhost:5173. API: http://localhost:4000/api. Health: http://localhost:4000/api/health. Vite proxies `/api` to port 4000; update its target if changing the API port.
 

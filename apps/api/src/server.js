@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import { loadEnvironment } from './loadEnvironment.js';
 import { createServer } from 'node:http';
 import { attachNotifications } from './realtime/notifications.js';
 import { once } from 'node:events';
@@ -9,6 +9,7 @@ import { validateConfig } from './config.js';
 let app;
 
 async function main() {
+  loadEnvironment();
   const { port } = validateConfig();
   await mongoose.connect(process.env.MONGODB_URI, {
     serverSelectionTimeoutMS: 10000,

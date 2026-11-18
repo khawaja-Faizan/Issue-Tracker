@@ -7,7 +7,7 @@
     "apps/web"
   ],
   "scripts": {
-    "dev": "concurrently \"npm run dev -w apps/api\" \"npm run dev -w apps/web\"",
+    "dev": "npm run dev:development",
     "build": "npm run build -w apps/web",
     "test": "npm run test -w apps/api && npm run test -w apps/web",
     "lint": "npm run lint -w apps/api && npm run lint -w apps/web",
@@ -15,7 +15,11 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "start": "npm run start -w apps/api",
-    "test:smoke": "npm run test:smoke -w apps/api"
+    "test:smoke": "npm run test:smoke -w apps/api",
+    "dev:development": "concurrently -k \"npm run dev:development -w apps/api\" \"npm run dev -w apps/web\"",
+    "dev:staging": "concurrently -k \"npm run dev:staging -w apps/api\" \"npm run dev -w apps/web\"",
+    "seed:development": "npm run seed:development -w apps/api",
+    "seed:staging": "npm run seed:staging -w apps/api"
   },
   "devDependencies": {
     "concurrently": "^9.2.0",
