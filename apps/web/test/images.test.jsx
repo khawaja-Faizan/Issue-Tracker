@@ -33,7 +33,7 @@ function Picker() {
 }
 it('selects/removes image previews and rejects unsupported files', async () => {
   const view = render(<Picker />);
-  const input = screen.getByLabelText('Attach images');
+  const input = screen.getByLabelText('Attach files, images or videos');
   const file = new File(['image'], 'capture.png', { type: 'image/png' });
   fireEvent.change(input, { target: { files: [file] } });
   expect(await screen.findByRole('img', { name: 'capture.png' })).toBeTruthy();
@@ -86,4 +86,37 @@ it('loads authenticated attachment blobs and revokes the preview on unmount', as
   );
   view.unmount();
   expect(revoke).toHaveBeenCalledWith('blob:test-image');
+});
+
+it('sends message attachments without trusting visibility fields in file metadata', () => {
+  const file = new File(['document'], 'notes.txt', { type: 'text/plain' });
+  postRequest('/tickets/ticket-a/comments', {
+    message: 'Evidence',
+    attachments: [file],
+  });
+  const [path, body] = api.post.mock.calls[0];
+  expect(path).toBe('/tickets/ticket-a/comments');
+  expect(JSON.parse(body.get('payload'))).toEqual({ message: 'Evidence' });
+  expect(body.getAll('attachments')).toHaveLength(1);
+});
+it('loads videos only after the user requests a preview', async () => {
+  api.get.mockResolvedValue({
+    data: new Blob(['video'], { type: 'video/mp4' }),
+  });
+  const view = render(
+    <RequestImages
+      ticketId="ticket-a"
+      attachments={[{ _id: 'video-a', kind: 'video', name: 'clip.mp4' }]}
+    />,
+  );
+  expect(api.get).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: /Preview video/ }));
+  expect(
+    await screen.findByLabelText('Video attachment clip.mp4'),
+  ).toBeTruthy();
+  expect(api.get).toHaveBeenCalledWith(
+    '/tickets/ticket-a/attachments/video-a',
+    expect.objectContaining({ responseType: 'blob' }),
+  );
+  view.unmount();
 });

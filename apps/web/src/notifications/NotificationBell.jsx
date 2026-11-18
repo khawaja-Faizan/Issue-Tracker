@@ -24,6 +24,10 @@ export default function NotificationBell({ user }) {
   const [connection, setConnection] = useState('connecting');
   const [arrived, setArrived] = useState(false);
   const timer = useRef();
+  const scroll = useRef();
+  useEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = 0;
+  }, [page, open]);
   const key = ['notifications', user.id, page];
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: key,
@@ -138,46 +142,61 @@ export default function NotificationBell({ user }) {
               : 'Live connection interrupted. Updates refresh automatically while reconnecting.'}
           </p>
         )}
-        {error ? (
-          <Failure error={error} onRetry={refetch} />
-        ) : isLoading ? (
-          <Loading />
-        ) : data?.notifications?.length ? (
-          <div className="notification-list">
-            {data.notifications.map((notification) => (
-              <button
-                className={`notification-item ${notification.readAt ? '' : 'notification-unread'}`}
-                key={notification._id}
-                disabled={read.isPending}
-                onClick={() => read.mutate(notification)}
-              >
-                <span className="notification-type">
-                  {notification.type === 'ticket_created'
-                    ? 'NEW REQUEST'
-                    : 'CLIENT COMMENT'}
-                  {!notification.readAt && <Tag color="green">Unread</Tag>}
-                </span>
-                <strong>{notification.ticketTitle}</strong>
-                <span>{notification.companyName}</span>
-                <span className="notification-meta">
-                  <time
-                    title={dayjs(notification.createdAt).format(
-                      'DD MMM YYYY, HH:mm',
-                    )}
-                  >
-                    {dayjs(notification.createdAt).fromNow()}
-                  </time>
-                  <ArrowRightOutlined />
-                </span>
-              </button>
-            ))}
-          </div>
-        ) : (
-          <EmptyPanel
-            title="You're all caught up"
-            description="New client requests and comments will appear here, even when you were offline."
-          />
-        )}
+        <div
+          className="notification-scroll"
+          ref={scroll}
+          role="region"
+          aria-label="Notification list"
+          tabIndex={0}
+        >
+          {error ? (
+            <Failure error={error} onRetry={refetch} />
+          ) : isLoading ? (
+            <Loading />
+          ) : data?.notifications?.length ? (
+            <div className="notification-list">
+              {data.notifications.map((notification) => (
+                <button
+                  className={`notification-item ${notification.readAt ? '' : 'notification-unread'}`}
+                  key={notification._id}
+                  disabled={read.isPending}
+                  onClick={() => read.mutate(notification)}
+                >
+                  <span className="notification-type">
+                    {{
+                      ticket_created: 'NEW REQUEST',
+                      client_comment: 'CLIENT COMMENT',
+                      admin_reply: 'ADMIN RESPONSE',
+                      status_changed: 'STATUS UPDATED',
+                    }[notification.type] || 'REQUEST UPDATE'}
+                    {!notification.readAt && <Tag color="green">Unread</Tag>}
+                  </span>
+                  <strong>{notification.ticketTitle}</strong>
+                  <span>{notification.companyName}</span>
+                  <span className="notification-meta">
+                    <time
+                      title={dayjs(notification.createdAt).format(
+                        'DD MMM YYYY, HH:mm',
+                      )}
+                    >
+                      {dayjs(notification.createdAt).fromNow()}
+                    </time>
+                    <ArrowRightOutlined />
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <EmptyPanel
+              title="You're all caught up"
+              description={
+                user.role === 'platform_admin'
+                  ? 'New client requests and comments will appear here, even when you were offline.'
+                  : 'New requests, admin responses and status updates for your company will appear here.'
+              }
+            />
+          )}
+        </div>
         <Pagination
           size="small"
           current={page}

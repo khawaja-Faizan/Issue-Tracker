@@ -1,4 +1,4 @@
-import ImagePicker from '../attachments/ImagePicker.jsx';
+import AttachmentPicker from '../attachments/AttachmentPicker.jsx';
 import { postRequest } from '../attachments/request.js';
 import { useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -119,8 +119,8 @@ export default function NewTicket() {
                 )}
               />
             </Form.Item>
-            <Form.Item name="images">
-              <ImagePicker disabled={mutation.isPending} />
+            <Form.Item name="attachments">
+              <AttachmentPicker disabled={mutation.isPending} />
             </Form.Item>
             <Divider />
             <div className="form-actions">

@@ -54,7 +54,7 @@ The initial inspect-only instruction above applies to an initial review. Explici
 - Account/notification expansion is authorized. Follow `docs/ACCOUNTS_NOTIFICATIONS.md` and keep public registration strict: no user-supplied role or organisation ID, no automatic joining of existing companies and no email-ownership verification claims.
 - Company/client creation and activation must use MongoDB transactions. Admin-created clients are inactive and activation-pending; never reset/reactivate disabled existing accounts through invitation APIs.
 - Store activation digests only; enforce single use/expiry. Never log tokens/passwords or send plaintext passwords. Development link exposure requires explicit opt-in and is forbidden in production. Tests use injected fake delivery, never real SMTP.
-- Persist per-admin notifications in the same transaction as client ticket/comment activity. Publish socket hints only after commit; clients cannot choose recipients or rooms. Revalidate active admin sessions before socket delivery and disconnect on logout/rotation.
+- Persist per-recipient notifications in the same transaction as client ticket/comment activity. Publish socket hints only after commit; clients cannot choose recipients or rooms. Revalidate active identity, role and organisation before socket delivery and disconnect on logout/rotation.
 - Notification APIs must always derive recipient ownership from `req.user`. Read operations are idempotent; socket hints invalidate query data instead of appending duplicate records.
 - Company-route guards must be scoped to their own endpoints so they cannot intercept ordinary client ticket routes. Client comments use company scope, message-only schemas and public visibility; internal note access stays admin-only.
 - New accounts and sockets must preserve the established design system, accessible loading/error states, pending submission locks and query invalidation for newly created businesses.
@@ -80,11 +80,15 @@ The initial inspect-only instruction above applies to an initial review. Explici
 - Page each status column, include company/status/archive view in query keys, refresh all affected summaries after writes and keep failed writes in place. Native drag must have keyboard/touch Move to controls. Do not claim native touch dragging or real-time admin-to-admin status broadcasts.
 - Keep desktop sidebar visibility browser-local and preserve the mobile drawer. The Settings section label is Theme; preview/apply/cancel behavior remains unchanged.
 
-## Image attachment conventions
+## Attachment conventions
 
-- Follow `docs/REQUEST_IMAGES.md`. Keep image reads behind ticket/company authorization; never add a public static uploads directory. Store bounded normalized images and metadata in the same transaction as creation/history.
-- Require a trusted Origin for multipart creation, authorize before parsing, validate actual decoded raster content and preserve strict body schemas. Do not trust MIME/filenames, expose bytes in JSON or retain EXIF metadata.
+- Follow `docs/REQUEST_IMAGES.md`. Keep attachment reads behind ticket/company and activity-visibility authorization; never add a public static uploads directory. Store bounded supported attachments and metadata in the same transaction as ticket/comment history and notifications. Preserve legacy TicketImage records and image links.
+- Require a trusted Origin for multipart ticket/comment uploads, authorize before parsing, validate decoded raster content, document/video signatures and UTF-8 text and preserve strict body schemas. Do not trust MIME/filenames, expose bytes in JSON or retain EXIF metadata.
 - Use the shared multipart helper and authenticated Axios blob viewer; revoke object URLs when no longer used. Keep client and admin board creation compatible with existing JSON payloads.
 - The owner's latest verification preference overrides the earlier blanket check rule for incremental changes: run relevant tests and changed-source lint/format checks; reserve the full suite/build/browser sweep for a release or changes that warrant them. Record exactly which checks ran.
 
 - Seed identities may be configured using `SEED_ADMIN_EMAIL`, `SEED_CLIENT_A_EMAIL` and `SEED_CLIENT_B_EMAIL`. Preserve development defaults, validate/normalize distinct emails before writes, and retain insert-only semantics. Changing these values does not rename existing accounts.
+
+- Both roles use the shared attachment picker/transport. Clients can attach only to their own organisation and public messages; internal-note metadata and bytes must remain admin-only. Enforce a combined three-file limit, 5 MiB input images and 10 MiB supported documents/videos. Never claim signature detection is malware scanning.
+- Clients receive only their own current-organisation notifications for public admin replies, status changes and admin-created requests. Internal notes never notify clients. Server-derived recipient rooms must reject identity/role/company changes; do not trust socket auth IDs or room names.
+- Board search/priority/assignee filters must be applied server-side inside the validated URL company and included in each column cache key.

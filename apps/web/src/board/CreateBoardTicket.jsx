@@ -1,4 +1,4 @@
-import ImagePicker from '../attachments/ImagePicker.jsx';
+import AttachmentPicker from '../attachments/AttachmentPicker.jsx';
 import { Button, Drawer, Form, Input, Select } from 'antd';
 import {
   Failure,
@@ -89,8 +89,8 @@ export default function CreateBoardTicket({
             }))}
           />
         </Form.Item>
-        <Form.Item name="images">
-          <ImagePicker disabled={pending} />
+        <Form.Item name="attachments">
+          <AttachmentPicker disabled={pending} />
         </Form.Item>
         <Button
           block

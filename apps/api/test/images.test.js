@@ -227,3 +227,134 @@ it('rolls back images and ticket when the activity write fails', async () => {
   expect(await TicketImage.countDocuments()).toBe(0);
   expect(await Ticket.countDocuments()).toBe(0);
 });
+
+it('supports document/video ticket uploads and public replies for both roles while hiding internal attachments', async () => {
+  // Minimal MP4 signature exercises MIME detection; browser playback is a separate concern.
+  const video = Buffer.from(
+    '000000186674797069736f6d0000020069736f6d69736f32',
+    'hex',
+  );
+  const created = await upload()
+    .attach('attachments', Buffer.from('%PDF-1.4\n%%EOF'), {
+      filename: 'evidence.pdf',
+      contentType: 'application/pdf',
+    })
+    .attach('attachments', video, {
+      filename: 'clip.mp4',
+      contentType: 'video/mp4',
+    });
+  expect(created.status).toBe(201);
+  const id = created.body.ticket._id;
+  const path = `/api/tickets/${id}`;
+  for (const actor of [client, admin]) {
+    const reply = await upload(actor, `${path}/comments`, {
+      message: 'Review attached evidence',
+    })
+      .attach('attachments', Buffer.from('Safe UTF-8 evidence'), {
+        filename: 'notes.txt',
+        contentType: 'text/plain',
+      })
+      .attach('attachments', png, {
+        filename: 'capture.png',
+        contentType: 'image/png',
+      });
+    expect(reply.status).toBe(201);
+  }
+  expect(
+    (
+      await upload(admin, `${path}/notes`, {
+        message: 'Private evidence',
+        visibility: 'internal',
+      }).attach('attachments', png, 'private.png')
+    ).status,
+  ).toBe(201);
+  expect(
+    (
+      await upload(other, `${path}/comments`, { message: 'Forbidden' }).attach(
+        'attachments',
+        png,
+        'other.png',
+      )
+    ).status,
+  ).toBe(404);
+  const publicDetail = (await client.get(path)).body;
+  expect(publicDetail.attachments).toHaveLength(2);
+  const publicReplies = publicDetail.activities.filter(
+    (item) => item.message === 'Review attached evidence',
+  );
+  expect(publicReplies).toHaveLength(2);
+  expect(publicReplies.every((item) => item.attachments.length === 2)).toBe(
+    true,
+  );
+  const privateActivity = (await admin.get(path)).body.activities.find(
+    (item) => item.message === 'Private evidence',
+  );
+  expect(
+    publicDetail.activities.some((item) => item._id === privateActivity._id),
+  ).toBe(false);
+  const privateUrl = `${path}/attachments/${privateActivity.attachments[0]._id}`;
+  expect((await client.get(privateUrl)).status).toBe(404);
+  expect((await admin.get(privateUrl)).status).toBe(200);
+  for (const attachment of publicDetail.attachments) {
+    const url = `${path}/attachments/${attachment._id}`;
+    const response = await client.get(url);
+    expect(response.status).toBe(200);
+    if (attachment.kind === 'file')
+      expect(response.headers['content-disposition']).toContain('attachment;');
+    expect((await other.get(url)).status).toBe(404);
+  }
+});
+it('rejects spoofed documents and binary text uploads', async () => {
+  for (const [bytes, type] of [
+    [png, 'application/pdf'],
+    [Buffer.from([0, 1, 2, 3]), 'text/plain'],
+    [Buffer.from('not a video'), 'video/mp4'],
+  ]) {
+    expect(
+      (
+        await upload().attach('attachments', bytes, {
+          filename: 'fake',
+          contentType: type,
+        })
+      ).status,
+    ).toBe(400);
+  }
+  expect(await Ticket.countDocuments()).toBe(0);
+});
+it('rolls back comment attachments and activity when notification storage fails', async () => {
+  const created = await client.post('/api/tickets').send(payload);
+  const before = await TicketActivity.countDocuments();
+  vi.spyOn(Notification, 'insertMany').mockRejectedValueOnce(
+    new Error('Notification failure'),
+  );
+  expect(
+    (
+      await upload(client, `/api/tickets/${created.body.ticket._id}/comments`, {
+        message: 'Evidence',
+      }).attach('attachments', png, 'capture.png')
+    ).status,
+  ).toBe(500);
+  expect(await TicketImage.countDocuments()).toBe(0);
+  expect(await TicketActivity.countDocuments()).toBe(before);
+});
+
+it('filters admin board requests on the server inside the selected organisation', async () => {
+  const a = await client
+    .post('/api/tickets')
+    .send({ ...payload, priority: 'high' });
+  await other.post('/api/tickets').send({ ...payload, priority: 'high' });
+  const base = `/api/companies/${org._id}/tickets?status=open`;
+  const filtered = await admin.get(
+    `${base}&priority=high&search=images&assignee=unassigned`,
+  );
+  expect(filtered.status).toBe(200);
+  expect(filtered.body.tickets.map((item) => item._id)).toEqual([
+    a.body.ticket._id,
+  ]);
+  expect((await admin.get(`${base}&priority=low`)).body.total).toBe(0);
+  expect((await admin.get(`${base}&search=%5B`)).body.total).toBe(0);
+  expect((await admin.get(`${base}&organisationId=${org._id}`)).status).toBe(
+    400,
+  );
+  expect((await client.get(base)).status).toBe(403);
+});

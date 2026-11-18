@@ -52,3 +52,7 @@ Signed-in theme controls are under **Profile menu → Settings → Theme**. Only
 API integration tests cover role restrictions, wrong-company ticket IDs, on-behalf creation/ownership, initial assignment history, active-admin validation, nullable unassignment, legacy/paginated columns, archive/restore visibility, no-op idempotence and rollback on audit failure. DOM tests cover columns, drag and non-drag actions, creation, assignment, archive/restore, failed-write retention, paging, sidebar controls and client route guards. See `VERIFICATION.md` for executed results and real-browser evidence; browser and deployed checks are separate from DOM tests.
 
 Local screenshots use synthetic data: [Olive](screenshots/client-board-olive.png), [Classic](screenshots/client-board-classic.png), [Dark](screenshots/client-board-dark.png), [mobile](screenshots/client-board-mobile.png).
+
+## Request filters
+
+Board controls offer debounced literal title/reference search, status, priority and assignee (including Unassigned), plus Clear filters. Status selects visible columns; the remaining filters are included in each column's query/cache key and applied by the API **inside the URL company scope**. Per-column pagination resets with filters. The All requests page retains its existing filters and sorting. Admin-created requests notify the selected company's active client users.

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Button, Form, Segmented } from 'antd';
+import { Button, Form, Input, Select, Segmented } from 'antd';
 import { ArrowLeftOutlined, PlusOutlined } from '@ant-design/icons';
 import { PageHeader } from '../design/primitives.jsx';
 import {
@@ -22,6 +22,15 @@ export default function ClientBoard() {
     `/companies/${companyId}`,
   );
   const assignees = useApi(['assignees'], '/users/assignees');
+  const [searchText, setSearchText] = useState('');
+  const [search, setSearch] = useState('');
+  const [priority, setPriority] = useState('');
+  const [assignee, setAssignee] = useState('');
+  const [selectedStatus, setSelectedStatus] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchText.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [searchText]);
   const [archived, setArchived] = useState(false);
   const [open, setOpen] = useState(false);
   const [dragging, setDragging] = useState(null);
@@ -96,6 +105,63 @@ export default function ClientBoard() {
             : 'Drag a card by its grip, or use Move to for keyboard and touch.'}
         </p>
       </div>
+      <div className="queue-filters board-filters">
+        <Input
+          aria-label="Search board requests"
+          placeholder="Search requests"
+          allowClear
+          value={searchText}
+          onChange={(event) => setSearchText(event.target.value)}
+        />
+        <Select
+          aria-label="Filter board status"
+          value={selectedStatus}
+          onChange={setSelectedStatus}
+          options={[
+            { value: '', label: 'All statuses' },
+            ...Object.entries(statusLabels).map(([value, label]) => ({
+              value,
+              label,
+            })),
+          ]}
+        />
+        <Select
+          aria-label="Filter board priority"
+          value={priority}
+          onChange={setPriority}
+          options={[
+            { value: '', label: 'All priorities' },
+            ...['low', 'medium', 'high', 'urgent'].map((value) => ({
+              value,
+              label: value[0].toUpperCase() + value.slice(1),
+            })),
+          ]}
+        />
+        <Select
+          aria-label="Filter board assignee"
+          value={assignee}
+          onChange={setAssignee}
+          options={[
+            { value: '', label: 'All assignees' },
+            { value: 'unassigned', label: 'Unassigned' },
+            ...(assignees.data?.users || []).map((user) => ({
+              value: user._id,
+              label: user.name,
+            })),
+          ]}
+        />
+        <Button
+          onClick={() => {
+            setSearchText('');
+            setSearch('');
+            setPriority('');
+            setAssignee('');
+            setSelectedStatus('');
+          }}
+        >
+          Clear filters
+        </Button>
+      </div>
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
@@ -107,43 +173,46 @@ export default function ClientBoard() {
         aria-label={`${name} request board`}
         aria-busy={actions.pending}
       >
-        {Object.keys(statusLabels).map((status) => (
-          <BoardColumn
-            key={status}
-            companyId={companyId}
-            status={status}
-            archived={archived}
-            dragging={dragging}
-            onDrop={(next) => {
-              if (dragging) move(dragging, next);
-            }}
-            onCreate={create}
-            pending={actions.pending}
-            assignees={assignees.data?.users || []}
-            assigneesUnavailable={
-              assignees.isPending || Boolean(assignees.error)
-            }
-            onMove={move}
-            onAssign={(ticket, userId) =>
-              submit({
-                ticketId: ticket._id,
-                action: 'assign',
-                values: { userId },
-                success: userId ? 'Request assigned' : 'Assignment cleared',
-              })
-            }
-            onArchive={(ticket, value) =>
-              submit({
-                ticketId: ticket._id,
-                action: 'archive',
-                values: { archived: value },
-                success: value ? 'Request archived' : 'Request restored',
-              })
-            }
-            onDragStart={setDragging}
-            onDragEnd={() => setDragging(null)}
-          />
-        ))}
+        {Object.keys(statusLabels)
+          .filter((status) => !selectedStatus || status === selectedStatus)
+          .map((status) => (
+            <BoardColumn
+              key={status}
+              companyId={companyId}
+              status={status}
+              archived={archived}
+              filters={{ search, priority, assignee }}
+              dragging={dragging}
+              onDrop={(next) => {
+                if (dragging) move(dragging, next);
+              }}
+              onCreate={create}
+              pending={actions.pending}
+              assignees={assignees.data?.users || []}
+              assigneesUnavailable={
+                assignees.isPending || Boolean(assignees.error)
+              }
+              onMove={move}
+              onAssign={(ticket, userId) =>
+                submit({
+                  ticketId: ticket._id,
+                  action: 'assign',
+                  values: { userId },
+                  success: userId ? 'Request assigned' : 'Assignment cleared',
+                })
+              }
+              onArchive={(ticket, value) =>
+                submit({
+                  ticketId: ticket._id,
+                  action: 'archive',
+                  values: { archived: value },
+                  success: value ? 'Request archived' : 'Request restored',
+                })
+              }
+              onDragStart={setDragging}
+              onDragEnd={() => setDragging(null)}
+            />
+          ))}
       </div>
       <CreateBoardTicket
         open={open}

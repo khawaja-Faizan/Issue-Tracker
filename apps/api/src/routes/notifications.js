@@ -2,18 +2,28 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { Notification } from '../models.js';
-import { requireAuth, requireAdmin, validate } from '../security.js';
-import { safeNotification } from '../services/notifications.js';
+import { requireAuth, validate } from '../security.js';
+import {
+  notificationScope,
+  safeNotification,
+} from '../services/notifications.js';
 const router = Router();
-router.use(requireAuth, requireAdmin);
+router.use(requireAuth, (req, _res, next) => {
+  try {
+    notificationScope(req.user);
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
 router.get('/', async (req, res, next) => {
   try {
     const { page } = validate(
       z.object({ page: z.coerce.number().int().min(1).max(100000).default(1) }),
       req.query,
     );
-    // Ownership is always session-derived; another admin's recipient ID is never accepted.
-    const scope = { recipientId: req.user._id };
+    // Ownership is always session-derived; another recipient's ID is never accepted.
+    const scope = notificationScope(req.user);
     const [notifications, total, unreadCount] = await Promise.all([
       Notification.find(scope)
         .sort({ createdAt: -1, _id: -1 })
@@ -37,7 +47,7 @@ router.get('/', async (req, res, next) => {
 router.patch('/read-all', async (req, res, next) => {
   try {
     await Notification.updateMany(
-      { recipientId: req.user._id, readAt: null },
+      { ...notificationScope(req.user), readAt: null },
       { $set: { readAt: new Date() } },
     );
     req.app.locals.notifyRead?.(String(req.user._id));
@@ -52,13 +62,13 @@ router.patch('/:id/read', async (req, res, next) => {
       return res.status(404).json({ error: 'Notification not found' });
     const notification = await Notification.findOne({
       _id: req.params.id,
-      recipientId: req.user._id,
+      ...notificationScope(req.user),
     });
     if (!notification)
       return res.status(404).json({ error: 'Notification not found' });
     // Conditional update makes repeated reads idempotent and preserves the first read timestamp.
     await Notification.updateOne(
-      { _id: notification._id, recipientId: req.user._id, readAt: null },
+      { _id: notification._id, ...notificationScope(req.user), readAt: null },
       { $set: { readAt: new Date() } },
     );
     req.app.locals.notifyRead?.(String(req.user._id));

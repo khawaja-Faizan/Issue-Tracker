@@ -37,11 +37,11 @@ For local development only, set `DEV_ACTIVATION_LINKS=true` in the existing API 
 | GET `/api/companies?search=&page=1` | Active platform admin; paginated names, creation dates, client/ticket counts and pending client IDs |
 | POST `/api/companies`               | Active platform admin; strict companyName/name/email; pending account and invitation                |
 | POST `/api/users/:id/activation`    | Active platform admin; empty JSON body; rotate/resend a pending invitation                          |
-| POST `/api/tickets/:id/comments`    | Authenticated company client or platform admin; message-only public comment                         |
+| POST `/api/tickets/:id/comments`    | Authenticated company client or platform admin; public message with optional supported attachments  |
 | POST `/api/tickets/:id/notes`       | Existing admin-only public/internal note behavior is preserved                                      |
-| GET `/api/notifications?page=1`     | Active platform admin; own records, unread count and 20-row pagination                              |
-| PATCH `/api/notifications/:id/read` | Active platform admin; own notification only; idempotent first-read timestamp                       |
-| PATCH `/api/notifications/read-all` | Active platform admin; own unread records only                                                      |
+| GET `/api/notifications?page=1`     | Active admin/client; own records, current client organisation, unread count and 20-row pagination   |
+| PATCH `/api/notifications/:id/read` | Active admin/client; own/current-organisation notification only; idempotent first-read timestamp    |
+| PATCH `/api/notifications/read-all` | Active admin/client; own/current-organisation unread records only                                   |
 
 Public registration/activation share a 10-attempt/IP/15-minute limiter. Admin company/invitation writes share a 20-attempt/IP/15-minute limiter. Existing JSON, Origin, SameSite cookie and authentication protections apply. Limits are process-local; use shared ingress protection for multiple instances.
 
@@ -51,22 +51,22 @@ Company creation invalidates both company-list and header-selector queries befor
 
 New activity records store an immutable `actorRole` snapshot with the author, ticket/company references, body and timestamp. Existing records remain readable and use the current populated role when available; unknown legacy roles are labelled unavailable. Public comments are 1–2,000 trimmed characters. Clients cannot provide visibility, author, role or organisation fields. A direct ticket lookup uses the same server-derived company scope before comment insertion, and cross-company comments return 404. Admin-only notes retain explicit public/internal visibility.
 
-There are no activity edit/delete APIs; role/author/body fields are immutable through Mongoose updates. This is application-level history protection, not a tamper-proof database audit ledger. React renders message bodies as text; HTML is never injected. Conversation and operational activity are shown separately, chronologically. Mutation invalidation refreshes history without appending optimistic duplicate messages. Client comments create admin notifications; admin replies/internal notes do not create client notifications in this release.
+There are no activity edit/delete APIs; role/author/body fields are immutable through Mongoose updates. This is application-level history protection, not a tamper-proof database audit ledger. React renders message bodies as text; HTML is never injected. Conversation and operational activity are shown separately, chronologically. Mutation invalidation refreshes history without appending optimistic duplicate messages. Client comments create admin notifications. Public admin replies, status changes and admin-created requests notify active users in the ticket organisation; internal notes never notify clients. Both roles may attach supported files to messages; see `REQUEST_IMAGES.md`.
 
 ## Notification persistence and Socket.IO
 
 Client-created tickets and their initial activity **and per-active-admin notifications** commit in one MongoDB transaction. Client comments likewise commit their activity and admin notifications together. Events are emitted only after commit; failed transactions emit nothing. Payloads include notification ID, ticket ID/title, company name, event type, timestamp and read state—never email addresses, comment bodies, hashes or internal-note text.
 
-`server.js` attaches Socket.IO to the same HTTP server as Express. `io.engine.use(app.locals.sessionMiddleware)` restores the existing signed HTTP-only session. Handshake middleware loads an active platform admin from MongoDB; clients/anonymous/disabled accounts are rejected. The socket's user and private admin/session rooms are server-derived. No client `join` or user-ID event is trusted or implemented. `allowRequest` checks the configured Origin (or browser same-origin Fetch Metadata for Origin-less polling), including WebSocket handshakes; CORS alone does not protect WebSocket connections.
+`server.js` attaches Socket.IO to the same HTTP server as Express. `io.engine.use(app.locals.sessionMiddleware)` restores the existing signed HTTP-only session. Handshake middleware loads an active admin or a client with organisation membership from MongoDB; anonymous, disabled and tenantless client accounts are rejected. The socket's user and private recipient/session rooms are server-derived. No client `join` or user-ID event is trusted or implemented. `allowRequest` checks the configured Origin (or browser same-origin Fetch Metadata for Origin-less polling), including WebSocket handshakes; CORS alone does not protect WebSocket connections.
 
-Before each delivery, the server reloads the session and rechecks active admin status. Idle connections are rechecked every 30 seconds. Logout/session rotation disconnects that session's sockets immediately. Role changes, expiry and revocation stop delivery; periodic checking removes idle stale sockets. Disconnect clears timers, and server shutdown closes Socket.IO before the database/session stores.
+Before each delivery, the server reloads the session and rechecks active identity, role and organisation membership. Idle connections are rechecked every 30 seconds. Logout/session rotation disconnects that session's sockets immediately. Role changes, expiry and revocation stop delivery; periodic checking removes idle stale sockets. Disconnect clears timers, and server shutdown closes Socket.IO before the database/session stores.
 
 | Server event            | Payload/use                                                                                                    |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `notification:created`  | Safe persisted notification; refresh notification/queue/dashboard queries and the affected ticket conversation |
 | `notifications:changed` | Empty hint after reads; refresh persisted unread/read state in other tabs                                      |
 
-The frontend connects only for admins, uses cookies with `withCredentials`, refetches on reconnect/focus and polls every 30 seconds as a fallback. It invalidates queries instead of appending event payloads, so repeated hints cannot duplicate notifications or inflate unread counts. Clicking a record marks it read before navigating to the full ticket ID. API ownership checks remain authoritative.
+The frontend connects for both roles, uses cookies with `withCredentials`, refetches on reconnect/focus and polls every 30 seconds as a fallback. It invalidates queries instead of appending event payloads, so repeated hints cannot duplicate notifications or inflate unread counts. Clicking a record marks it read before navigating to the full ticket ID. API ownership and current client organisation checks remain authoritative, including after a company transfer. The drawer scrolls its list independently while read controls and pagination remain accessible.
 
 Set public `VITE_SOCKET_PATH` if the Socket.IO path differs from `/socket.io`. Vite proxies that path, including upgrades, to the API locally. Production must proxy both `/api` and `/socket.io` to the same Node service, preserve trusted headers, support WebSocket upgrades and allow long-polling requests. Maintain same-origin HTTPS cookie settings.
 

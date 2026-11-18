@@ -176,3 +176,21 @@ Executed only the focused seed tests: **3 passed, 31 unrelated tests skipped**. 
 A supplied Render log confirmed a successful build and an API startup failure, but the original generic message could not identify its cause. Added stage-specific sanitized startup diagnostics and safe configuration errors, including malformed WEB_ORIGIN handling. Raw driver messages/causes/connection strings are omitted. No credentials, environment files or database records were changed, and the remote failure is not claimed fixed.
 
 Executed only configuration/diagnostic checks: **5 tests passed**, covering valid development/HTTPS settings, safe invalid-setting instructions and redaction of driver failures. Changed-source ESLint/formatting passed. Full regression/build were not rerun. The diagnostic change still needs publishing to the affected hosting branch and remote verification.
+
+## Shared attachments, client notifications and board filters — 18 November 2026
+
+Both roles now attach supported images, PDF/TXT and MP4/WebM to new requests and public messages. Admin internal-note attachments inherit note visibility on metadata and binary reads. Legacy image documents/URLs remain compatible; no live migration/backfill was performed. Added client recipient notifications for admin-created requests, public admin replies and status changes, with current-company API scope and session/role/company socket revalidation. The notification list scrolls independently. Added server-scoped search/priority/assignee filters and status-column selection to admin client boards.
+
+Executed checks:
+
+- `npm run lint`: passed for both workspaces. Subsequent test-only edits also passed targeted ESLint.
+- `npm run format:check`: passed; final documentation/source formatting checked again at handover.
+- `npm test`: the sandbox initially blocked local listeners; rerunning with listener access passed all **74 backend tests**. The frontend run passed **62/63**, with one new test using an ambiguous Ant Design label selector. Corrected it to select the combobox role; focused recheck passed that test plus the updated client notification navigation/scroll-region test (**2 passed, 13 unrelated tests skipped**). No application-code failure remained from the regression run.
+- `npm run build`: production build passed. Existing large-chunk advisory remains (approximately 1.35 MB JavaScript / 429 KB gzip).
+- Headless Chrome with the built frontend and synthetic intercepted API responses confirmed client message file selection/removal control, the client notification bell, actual independent notification scrolling at 1280px and 390px, and company-scoped admin board search requests. This is UI fixture verification, not deployed end-to-end or video playback verification.
+
+API tests cover both-role public uploads, hidden internal attachment metadata and bytes, cross-company binary/upload rejection, spoofed content, transaction rollback, public-only client notifications, read ownership, offline persistence and company-transfer socket revocation. Synthetic MP4 signatures test MIME detection, not encoding/playback. Browser codecs, real PDF/video downloads, reverse-proxy upload limits, real deployed socket reconnects and multi-instance behavior still need deployment verification.
+
+Added `file-type` for signature detection. Installation reported **five high-severity audit findings** in the existing picomatch/tinyglobby/fdir/Vite/Vitest development tooling chain; the attempted compatible picomatch update did not resolve them. No forced/breaking dependency downgrade was applied. A later audit retry was blocked by sandbox DNS; do not treat dependency security as clean. Review tooling patches separately before assessment delivery.
+
+No environment files, Atlas/customer records, seed credentials, hosting services or GitHub remotes were changed. No deployment, seeding, commit or push was performed.

@@ -108,11 +108,13 @@ export function csrfGuard(req, res, next) {
   if (origin && origin !== allowed)
     return res.status(403).json({ error: 'Untrusted request origin' });
   // Multipart is a browser-simple content type: require an exact trusted Origin,
-  // and allow it only for ticket creation. Authentication still runs before parsing files.
+  // and allow it only for ticket creation/replies. Authorization precedes file parsing.
   if (
     req.is('multipart/form-data') &&
     req.method === 'POST' &&
-    /^\/(?:tickets|companies\/[a-f\d]{24}\/tickets)$/i.test(req.path) &&
+    /^\/(?:tickets|tickets\/[a-f\d]{24}\/(?:comments|notes)|companies\/[a-f\d]{24}\/tickets)$/i.test(
+      req.path,
+    ) &&
     origin === allowed
   )
     return next();

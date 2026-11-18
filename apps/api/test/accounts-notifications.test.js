@@ -449,7 +449,7 @@ describe('company-scoped conversations and persisted notifications', () => {
         (activity) => activity.message === 'Public reply',
       ),
     ).toBe(true);
-    expect(await Notification.countDocuments()).toBe(count);
+    expect(await Notification.countDocuments()).toBe(count + 1);
   });
   it('persists one ticket and client-comment notification per active admin, including offline admins', async () => {
     const created = await ticket();
@@ -470,7 +470,9 @@ describe('company-scoped conversations and persisted notifications', () => {
   });
   it('authorizes notification APIs and isolates read state between admins', async () => {
     await ticket();
-    expect((await clientA.get('/api/notifications')).status).toBe(403);
+    expect(
+      (await clientA.get('/api/notifications')).body.notifications,
+    ).toEqual([]);
     expect((await request(server).get('/api/notifications')).status).toBe(401);
     const own = (await admin.get('/api/notifications')).body.notifications[0];
     const other = (await otherAdmin.get('/api/notifications')).body
@@ -510,11 +512,12 @@ describe('company-scoped conversations and persisted notifications', () => {
   });
 });
 describe('authenticated Socket.IO delivery', () => {
-  it('rejects anonymous/client/disabled sessions and untrusted origins, ignoring forged auth IDs', async () => {
+  it('rejects anonymous/disabled sessions and untrusted origins, ignoring forged auth IDs', async () => {
     await expect(connect()).rejects.toBeTruthy();
-    await expect(
-      connect(clientCookie, { auth: { userId: 'admin', room: 'admins' } }),
-    ).rejects.toBeTruthy();
+    const client = await connect(clientCookie, {
+      auth: { userId: 'admin', room: 'admins' },
+    });
+    expect(client.connected).toBe(true);
     await expect(
       connect(adminCookie, { site: 'https://evil.example' }),
     ).rejects.toBeTruthy();
@@ -613,4 +616,65 @@ it('never emits a notification from a rolled-back ticket transaction', async () 
   ).toBe(500);
   expect(received).not.toHaveBeenCalled();
   expect(await Notification.countDocuments()).toBe(0);
+});
+
+it('delivers only public updates to the owning client, persists offline history and scopes read operations', async () => {
+  const socket = await connect(clientCookie, { auth: { room: 'admins' } });
+  const received = vi.fn();
+  socket.on('notification:created', received);
+  const created = await ticket();
+  expect(received).not.toHaveBeenCalled();
+  const live = once(socket, 'notification:created');
+  await admin
+    .post(`/api/tickets/${created._id}/comments`)
+    .send({ message: 'Public response' });
+  const [payload] = await live;
+  expect(payload).toMatchObject({ type: 'admin_reply', ticketId: created._id });
+  expect(payload.organisationId).toBeUndefined();
+  expect(received).toHaveBeenCalledTimes(1);
+  await admin
+    .post(`/api/tickets/${created._id}/notes`)
+    .send({ message: 'Private', visibility: 'internal' });
+  expect((await clientA.get('/api/notifications')).body.unreadCount).toBe(1);
+  expect((await clientB.get('/api/notifications')).body.notifications).toEqual(
+    [],
+  );
+  expect(
+    (await clientB.patch(`/api/notifications/${payload._id}/read`).send({}))
+      .status,
+  ).toBe(404);
+  socket.disconnect();
+  await admin
+    .patch(`/api/tickets/${created._id}/status`)
+    .send({ status: 'resolved' });
+  const offline = (await clientA.get('/api/notifications')).body;
+  expect(offline.unreadCount).toBe(2);
+  expect(offline.notifications.map((item) => item.type)).toContain(
+    'status_changed',
+  );
+  await clientA.patch(`/api/notifications/${payload._id}/read`).send({});
+  expect((await clientA.get('/api/notifications')).body.unreadCount).toBe(1);
+  await clientA.patch('/api/notifications/read-all').send({});
+  expect((await clientA.get('/api/notifications')).body.unreadCount).toBe(0);
+  await User.updateOne(
+    { email: 'a@test.local' },
+    { $set: { organisationId: orgB._id } },
+  );
+  expect((await clientA.get('/api/notifications')).body.notifications).toEqual(
+    [],
+  );
+  expect(
+    (await clientA.patch(`/api/notifications/${payload._id}/read`).send({}))
+      .status,
+  ).toBe(404);
+});
+it('disconnects a client socket when its organisation changes', async () => {
+  const socket = await connect(clientCookie);
+  const disconnected = once(socket, 'disconnect');
+  await User.updateOne(
+    { email: 'a@test.local' },
+    { $set: { organisationId: orgB._id } },
+  );
+  await disconnected;
+  expect(socket.connected).toBe(false);
 });

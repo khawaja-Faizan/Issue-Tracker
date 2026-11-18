@@ -1,4 +1,8 @@
-import { parseRequestImages, normalizeImages } from '../middleware/images.js';
+import { readTicketQuery } from '../services/ticketQueries.js';
+import {
+  parseRequestImages,
+  normalizeAttachments,
+} from '../middleware/images.js';
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
@@ -54,15 +58,26 @@ router.get('/companies/:companyId/tickets', async (req, res, next) => {
       z
         .object({
           status: updateSchema.shape.status,
+          priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
+          search: z.string().trim().max(100).optional(),
+          assignee: z
+            .union([
+              z.string().regex(/^[a-f\d]{24}$/i),
+              z.literal('unassigned'),
+            ])
+            .optional(),
           archived: z.enum(['true', 'false']).default('false'),
           page: z.coerce.number().int().min(1).max(100000).default(1),
         })
         .strict(),
       req.query,
     );
+    const { scope: filters } = readTicketQuery(req.user, {
+      ...input,
+      organisationId: String(req.boardCompany._id),
+    });
     const scope = {
-      organisationId: req.boardCompany._id,
-      status: input.status,
+      ...filters,
       archivedAt: input.archived === 'true' ? { $ne: null } : null,
     };
     const [tickets, total] = await Promise.all([
@@ -96,7 +111,8 @@ router.post(
         validate(createSchema, req.body),
         req.boardCompany._id,
         req.user,
-        await normalizeImages(req.files),
+        await normalizeAttachments(req.files),
+        req.app.locals.publishNotifications,
       );
       res.status(201).json({ ticket });
     } catch (error) {
@@ -112,9 +128,13 @@ function mutation(action, schema) {
       if (!mongoose.isValidObjectId(req.params.ticketId))
         return res.status(404).json({ error: 'Ticket not found' });
       const input = validate(schema, req.body);
-      const ticket = await action(req.params.ticketId, input, req.user, {
-        organisationId: req.boardCompany._id,
-      });
+      const ticket = await action(
+        req.params.ticketId,
+        input,
+        req.user,
+        { organisationId: req.boardCompany._id },
+        req.app.locals.publishNotifications,
+      );
       res.json({ ticket });
     } catch (error) {
       next(error);
@@ -124,8 +144,8 @@ function mutation(action, schema) {
 router.patch(
   '/companies/:companyId/tickets/:ticketId/status',
   mutation(
-    (id, input, user, scope) =>
-      changeTicketStatus(id, input.status, user, scope),
+    (id, input, user, scope, publish) =>
+      changeTicketStatus(id, input.status, user, scope, publish),
     updateSchema,
   ),
 );

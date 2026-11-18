@@ -1,8 +1,14 @@
 import { Notification, Organisation, User } from '../models.js';
 
-/** Persist notifications inside the ticket/comment transaction, never before its commit. */
-export async function notifyAdmins({ ticket, type, eventKey, session }) {
-  const recipients = await User.find({ role: 'platform_admin', active: true })
+/** Persist recipient-scoped events in the same transaction as the public ticket change. */
+async function notifyRecipients({ ticket, type, eventKey, session }, role) {
+  const recipients = await User.find({
+    role,
+    active: true,
+    ...(role === 'client_user'
+      ? { organisationId: ticket.organisationId }
+      : {}),
+  })
     .select('_id')
     .session(session);
   if (!recipients.length) return [];
@@ -10,8 +16,8 @@ export async function notifyAdmins({ ticket, type, eventKey, session }) {
     .select('name')
     .session(session);
   return Notification.insertMany(
-    recipients.map((admin) => ({
-      recipientId: admin._id,
+    recipients.map((user) => ({
+      recipientId: user._id,
       ticketId: ticket._id,
       organisationId: ticket.organisationId,
       type,
@@ -21,6 +27,18 @@ export async function notifyAdmins({ ticket, type, eventKey, session }) {
     })),
     { session },
   );
+}
+export const notifyAdmins = (event) =>
+  notifyRecipients(event, 'platform_admin');
+// Call only for public events. Internal note bodies, filenames and counts are never notification payloads.
+export const notifyClients = (event) => notifyRecipients(event, 'client_user');
+
+/** Company membership is checked as well as ownership to hide old events after a user transfer. */
+export function notificationScope(user) {
+  if (user.role === 'platform_admin') return { recipientId: user._id };
+  if (user.role === 'client_user' && user.organisationId)
+    return { recipientId: user._id, organisationId: user.organisationId };
+  throw Object.assign(new Error('Notification access denied'), { status: 403 });
 }
 
 /** A socket hint may be lost; durable records remain available through the authorized API. */
