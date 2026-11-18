@@ -92,3 +92,9 @@ The initial inspect-only instruction above applies to an initial review. Explici
 - Both roles use the shared attachment picker/transport. Clients can attach only to their own organisation and public messages; internal-note metadata and bytes must remain admin-only. Enforce a combined three-file limit, 5 MiB input images and 10 MiB supported documents/videos. Never claim signature detection is malware scanning.
 - Clients receive only their own current-organisation notifications for public admin replies, status changes and admin-created requests. Internal notes never notify clients. Server-derived recipient rooms must reject identity/role/company changes; do not trust socket auth IDs or room names.
 - Board search/priority/assignee filters must be applied server-side inside the validated URL company and included in each column cache key.
+
+## Local environment profiles
+
+- Use `npm run dev:development` (also `npm run dev`) or `npm run dev:staging` to select ignored `apps/api/.env.development` or `.env.staging`. Profiles are explicit, independent of Git branch, and must never silently fall back to another database.
+- Document environment variable names in `docs/LOCAL_ENVIRONMENTS.md`; keep only the two active private environment files and do not recreate unused templates. Preserve existing private files; do not derive development credentials by copying staging secrets. Local staging uses local HTTP/runtime settings; Render retains `npm start` and service-managed production variables.
+- Shared environment loading belongs in `apps/api/src/loadEnvironment.js`; explicit local values override matching shell exports, while default hosted startup reads service-provided variables only. Keep exactly two active local API files; no generic API or frontend `.env` is needed. Seed profile commands select only; do not run them without database-write authorization. Test profile selection with synthetic temporary files, never Atlas.

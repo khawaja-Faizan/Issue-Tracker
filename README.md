@@ -2,15 +2,23 @@
 
 JavaScript MERN monorepo with server-enforced organisation isolation. A responsive React/Vite/Ant Design workspace serves client and platform-admin journeys.
 
+## Assessment repository
+
+Repository: [khawaja-Faizan/zartash-portal](https://github.com/khawaja-Faizan/zartash-portal). The assessment branch is `staging-branch`. Reviewers need access to this private repository; account passwords and connection strings are supplied separately through a secure channel, never committed.
+
+Start with the [submission package](docs/SUBMISSION_PACKAGE.md) for the six required deliverables and current evidence boundaries. The longer product PDF is supplementary; the assessment also requires a separate 1–2-page product/design note.
+
 ## Setup
 
 Use Node.js 20.19+ (Node 22 recommended), npm 10+, and MongoDB Atlas. A local MongoDB **replica set** is also suitable; standalone MongoDB does not support the ticket/audit transactions.
 
 ```bash
+git clone --branch staging-branch https://github.com/khawaja-Faizan/zartash-portal.git
+cd zartash-portal
 npm ci
 ```
 
-For a new checkout only, copy `apps/api/.env.example` to `apps/api/.env` and `apps/web/.env.example` to `apps/web/.env`. Preserve existing environment files and credentials.
+Only two private local environment files are used: `apps/api/.env.development` and `apps/api/.env.staging`. Configure each once with its own Atlas URI and unique session secret using the [environment variable reference](docs/LOCAL_ENVIRONMENTS.md). Preserve existing private files and credentials; never commit them. The frontend uses its built-in `/api` default. `npm start` and `npm run seed` use hosting/shell variables directly.
 
 Configure Atlas network access for your application host and use a least-privilege database user. Store the connection URI in `MONGODB_URI`; URL-encode special characters in URI credentials. Never print the URI or commit environment files.
 
@@ -26,13 +34,23 @@ Configure Atlas network access for your application host and use a least-privile
 | `SEED_ADMIN_PASSWORD`  | Required only for seeding; unique value, 12+ characters, at most 72 UTF-8 bytes          |
 | `SEED_CLIENT_PASSWORD` | Required only for seeding; same constraints                                              |
 
+Development seed emails default to `admin@zartash.demo`, `client.a@zartash.demo` and `client.b@zartash.demo`. Staging demo identities can be set explicitly through `SEED_ADMIN_EMAIL`, `SEED_CLIENT_A_EMAIL` and `SEED_CLIENT_B_EMAIL`; these settings do not rename existing users.
+
+For local admin-created client invitations, either configure SMTP or explicitly opt into `DEV_ACTIVATION_LINKS=true`. This local-only mode lets an authenticated admin obtain a single-use activation link; it is forbidden in production. Public registration and sign-in do not require SMTP.
+
 Frontend `VITE_API_URL` defaults to `/api`. Vite variables are public build-time settings: never put credentials in them.
 
 ```bash
 # Writes synthetic demo records to the configured database; run deliberately.
-npm run seed
-npm run dev
+npm run seed:development
+npm run dev:development
 ```
+
+Use `npm run dev:staging` to run the local frontend/API against the staging database instead. Stop the running pair before switching; both profiles use ports 5173/4000. `npm run dev` is an alias for development. Local staging still uses `NODE_ENV=development`, local HTTP cookie settings and `WEB_ORIGIN=http://localhost:5173`; the profile name chooses configuration, not the runtime security mode.
+
+Private profile files stay on disk across branch switches. Selection is explicit through the command, independent of the branch; no Git hooks, credential copies between branches or automatic seeding are involved. Explicit profiles override matching shell variables and never fall back to `.env` when missing/incomplete. Frontend `/api` and `/socket.io` proxy to the selected local API, so no separate frontend secret files are necessary. Do not point local frontend `VITE_API_URL` at the hosted development API when using the local staging profile.
+
+`npm run seed:staging` deliberately seeds the staging profile; it writes to the assessment database, so run only when intended. Neither local environment command seeds anything. On Render, continue using `npm start` with service-specific variables, `NODE_ENV=production` and HTTPS cookie settings. Hosted commands do not load local environment files; local profiles do not change Render or CI configuration. See [local environment profiles](docs/LOCAL_ENVIRONMENTS.md).
 
 Frontend: http://localhost:5173. API: http://localhost:4000/api. Health: http://localhost:4000/api/health. Vite proxies `/api` to port 4000; update its target if changing the API port.
 
@@ -74,7 +92,9 @@ npm run build
 
 API tests use a disposable local MongoDB replica set and synthetic credentials, independently of `.env` and Atlas. The first run may download a MongoDB binary; tests require permission to start local processes/listeners. Frontend tests use jsdom and mocked API responses; these do not replace a real-browser walkthrough. Build output is `apps/web/dist`.
 
-CI runs `npm ci`, formatting, lint, build and both test suites. The lockfile is included for reproducible installs. `npm run start -w apps/api` starts the production API; serve the frontend build separately.
+GitHub Actions is configured to run `npm ci`, formatting, lint, build and both test suites, plus separate Docker-build and critical-workflow smoke jobs. The lockfile is included for reproducible installs. A workflow definition is not proof of a successful remote run; record the actual Actions result for the submitted commit.
+
+For a hosted same-origin deployment, run `npm ci && npm run build` during build, then `npm start`. With `NODE_ENV=production`, Express serves the built frontend, `/api` and `/socket.io` from the same service. Hosting supplies the production variables; no local environment files are loaded by `npm start`.
 
 ## Deployment and remaining work
 
@@ -82,13 +102,13 @@ Use a same-origin HTTPS reverse proxy for the frontend and `/api`. Set `NODE_ENV
 
 The CSRF policy combines exact Origin checks, JSON-only writes, Fetch Metadata rejection and SameSite=Lax cookies. It targets same-origin browser deployment; alternative cross-origin/cookie arrangements require review and potentially synchronizer tokens. Login limits are per process and IP, counting failed attempts; multiple instances need a shared limiter or ingress protection.
 
-Chrome desktop and 390px mobile workflows have been verified against disposable data. Remaining work includes broader cross-browser/assistive-technology review, HTTPS staging verification, backup/restore evidence, monitoring, CI verification on GitHub and demo seeding approval for the configured Atlas database. The frontend build currently emits a large-chunk advisory; optimize bundles when performance requirements are defined. Startup and request errors intentionally suppress raw driver messages to avoid leaking credentials; production diagnostics need a reviewed redacted logger.
+Chrome desktop and 390px mobile workflows have been verified against disposable data. Remaining verification includes broader cross-browser/assistive-technology review, HTTPS staging acceptance, monitoring and the GitHub CI result for the final submitted commit. A development backup was restored into an isolated Atlas database with collection counts and parent links verified; application login and attachment-opening checks on the restored copy remain pending. See [restore evidence](docs/RESTORE_EVIDENCE.md). Seeding any existing Atlas database requires deliberate authorization. The frontend build currently emits a large-chunk advisory; optimize bundles when performance requirements are defined. Startup and request errors intentionally suppress raw driver messages to avoid leaking credentials; production diagnostics need a reviewed redacted logger.
 
 Read [verification evidence](docs/VERIFICATION.md), [architecture](docs/ARCHITECTURE.md), [operations](docs/OPERATIONS.md) and [product scope](docs/PRODUCT.md).
 
 ## Confidentiality and ownership
 
-Confirm repository access, confidentiality, permitted use and IP transfer with Zartash before sharing source or granting access. This workspace currently has no Git metadata; ignore rules alone cannot establish whether secrets were tracked elsewhere.
+Confirm repository access, confidentiality, permitted use and IP transfer with Zartash before sharing source or granting access. Git history contains implementation, CI, deployment troubleshooting and feature commits. Environment files, private backup configuration and database archives must remain untracked; do not grant repository access to secrets through a forced add. A check of known sensitive paths is not a complete credential audit.
 
 ## Workspace design and business filtering
 
@@ -105,7 +125,7 @@ Read [the UX audit and plan](docs/UI_UX_AUDIT.md) and [the design system](docs/D
 - `/register` creates a separate company and its initial client account; `/activate` accepts a single-use invitation. Email ownership is explicitly unverified.
 - Platform admins have a Clients page with search, client/ticket counts, creation and pending invitation resend. Existing accounts/passwords are preserved.
 - Admins receive persisted notifications for client tickets and public comments. Clients receive notifications for admin-created requests, public admin replies and status changes; internal activity never notifies clients. The header bell shows unread counts, supports individual/all reads and navigates to the matching ticket. Offline notifications return after login; repeated socket hints do not append duplicates.
-- Socket.IO shares the existing session and checks active admin roles. The same Node HTTP server serves `/api` and `/socket.io`; the Vite proxy includes WebSocket support. Production must proxy both paths.
+- Socket.IO shares the existing session and revalidates the active user’s identity, role and company membership before notification delivery. The same Node HTTP server serves `/api` and `/socket.io`; the Vite proxy includes WebSocket support. Production must proxy both paths.
 - Clients can comment only on their company's tickets. Internal notes remain admin-only. Conversations display author roles and timestamps, while status/assignment activity remains in the history.
 
 For local invitation testing, explicitly set `DEV_ACTIVATION_LINKS=true` in your API environment and restart the API. This exposes single-use links only to authenticated admins in development and is never honored in production. For production invitations configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, optional `SMTP_USER`/`SMTP_PASSWORD`, `MAIL_FROM`, and an HTTPS `WEB_ORIGIN`. With no delivery configuration, admin company creation returns 503 before writing records. Existing environment files were not changed. `VITE_SOCKET_PATH` defaults to `/socket.io`.

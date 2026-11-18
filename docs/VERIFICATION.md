@@ -194,3 +194,31 @@ API tests cover both-role public uploads, hidden internal attachment metadata an
 Added `file-type` for signature detection. Installation reported **five high-severity audit findings** in the existing picomatch/tinyglobby/fdir/Vite/Vitest development tooling chain; the attempted compatible picomatch update did not resolve them. No forced/breaking dependency downgrade was applied. A later audit retry was blocked by sandbox DNS; do not treat dependency security as clean. Review tooling patches separately before assessment delivery.
 
 No environment files, Atlas/customer records, seed credentials, hosting services or GitHub remotes were changed. No deployment, seeding, commit or push was performed.
+
+## Explicit local environment profiles — 18 November 2026
+
+Added ignored `.env.development`/`.env.staging` selection for local API startup and seeding, root/workspace commands and credential-free examples. `npm run dev` now selects development explicitly. Selected profiles never read the legacy `.env`, reject missing files or missing URI/secret and override matching stale shell exports. `npm start` preserves hosted variable precedence and supports deployment without local files. The frontend continues using the same local API/socket proxy.
+
+Preserved the original private `.env`; initialised the private staging file from its existing `zartash_staging` configuration only after checking the database name without printing credentials. Created a development template with a fresh local session secret and no database URI. The owner must supply the development Atlas URI once. No database connection, seeding, credential reset, branch checkout, push or hosting change was performed.
+
+Executed `npm run test -w apps/api -- test/environment.test.js test/config.test.js`: **5 tests passed**. Changed-source ESLint, Prettier checks, `git diff --check` and ignore checks passed. Tests use only synthetic temporary files and no Atlas values. Full regression/build/browser checks were not rerun for this configuration-only increment, following the owner's focused-verification preference. Starting each profile against its configured Atlas database remains unverified.
+
+Simplification requested immediately afterward: removed the redundant generic API `.env` only after confirming it was byte-identical to `.env.staging`, preserving all credentials there. Removed the frontend `.env` only after verifying it contained the built-in `/api` default and no custom settings. Exactly two active private files remain. Hosted startup now reads service variables only, with no generic `.env` fallback. Rechecked the same five focused tests, changed-source ESLint, formatting and whitespace checks successfully; no database was contacted.
+
+Removed all four unused environment example/template files at the owner’s request. Only the private development and staging files remain; their contents were unchanged. Moved the variable reference into `LOCAL_ENVIRONMENTS.md` and updated setup/operations references. This template/documentation cleanup required only formatting, whitespace and file/ignore checks; application tests were not rerun. Earlier entries referencing example files describe historical changes.
+
+## Message thumbnail overlap fix — 18 November 2026
+
+Bound selected attachment thumbnails to explicit 52×44 pixels inside a clipped flex container. Portrait images can no longer expand an intrinsic grid track beyond their row into the Visibility field. Added a concise CSS comment explaining the fixed dimensions.
+
+Focused Chrome layout checks used the built frontend with current source CSS injected and synthetic API responses/images. Verified one and three tall portrait attachments at desktop 1280px and mobile 390px: every thumbnail remained 52×44 and every attachment row ended above the Visibility label. Source CSS formatting and `git diff --check` passed. No full tests/build, Atlas access or deployed verification was needed/performed for this CSS-only fix.
+
+## Submission package item 01 — source repository preparation, 18 November 2026
+
+Inspected the assessment's six required submission items and started with source repository completeness. Local `staging-branch` at `bc0fbc1` was missing dev commits `55c124b` (environment profiles) and `501a560` (thumbnail correction, product PDF and restore documentation). Prepared a local `git merge --no-commit --no-ff dev-branch` without conflicts. Retained staging's safe startup diagnostics and configuration tests alongside explicit local environment loading. The merge remains uncommitted for owner review; no push, deployment or repository-sharing action was performed.
+
+Updated README clone/setup/test/production-serving instructions, corrected obsolete statements about Git metadata and restore status, and added `SUBMISSION_PACKAGE.md` as the six-deliverable evidence index. Updated submission planning to follow the actual required package instead of treating optional AI differentiation as a requirement. Reviewer access is pending: the owner does not yet have the reviewer’s GitHub username/account email.
+
+Executed release checks on the combined local source: `npm run format:check`, `npm run lint`, `npm run build` and `npm test` all passed. **143 tests passed: 80 backend and 63 frontend.** Tests use disposable MongoDB and synthetic data, not configured Atlas databases. The existing large frontend chunk warning remains (about 1.35 MB JavaScript / 429 KB gzip). Docker is unavailable in this terminal; the container job was not executed locally. A clean-machine install, remote GitHub Actions result and hosted acceptance for the final submitted commit remain external checks.
+
+A read-only scan found no private environment files or backup paths tracked in the current index or reachable local branch history. A limited known-pattern scan checked 244 reachable historical blobs plus tracked working-tree text for credentialed MongoDB URIs, private keys, recognised GitHub tokens and AWS access-key patterns and found none. This is not a comprehensive secret audit. Both environment profiles, backup YAML and archive remain ignored. Relative links in the setup/submission documents resolve; whitespace and merge-conflict checks passed. No credentials or database records were printed or changed by these preparation checks.

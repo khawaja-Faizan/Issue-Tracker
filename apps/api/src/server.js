@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import { loadEnvironment } from './loadEnvironment.js';
 import { createServer } from 'node:http';
 import { attachNotifications } from './realtime/notifications.js';
 import { once } from 'node:events';
@@ -11,6 +11,7 @@ let app;
 let startupStage = 'configuration';
 
 async function main() {
+  loadEnvironment();
   const { port } = validateConfig();
   startupStage = 'database';
   await mongoose.connect(process.env.MONGODB_URI, {
