@@ -1,4 +1,4 @@
-# Zartash Secure Client Service Portal
+# Secure Client Service Portal
 
 JavaScript MERN monorepo with server-enforced organisation isolation. A responsive React/Vite/Ant Design workspace serves client and platform-admin journeys.
 
@@ -76,19 +76,7 @@ API tests use a disposable local MongoDB replica set and synthetic credentials, 
 
 CI runs `npm ci`, formatting, lint, build and both test suites. The lockfile is included for reproducible installs. `npm run start -w apps/api` starts the production API; serve the frontend build separately.
 
-## Deployment and remaining work
-
-Use a same-origin HTTPS reverse proxy for the frontend and `/api`. Set `NODE_ENV=production`, `COOKIE_SECURE=true`, and an exact HTTPS `WEB_ORIGIN`. Set `TRUST_PROXY=true` only when the single-hop proxy topology is controlled; a different topology needs explicit configuration review. MongoDB must allow transactions and session TTL indexes.
-
-The CSRF policy combines exact Origin checks, JSON-only writes, Fetch Metadata rejection and SameSite=Lax cookies. It targets same-origin browser deployment; alternative cross-origin/cookie arrangements require review and potentially synchronizer tokens. Login limits are per process and IP, counting failed attempts; multiple instances need a shared limiter or ingress protection.
-
-Chrome desktop and 390px mobile workflows have been verified against disposable data. Remaining work includes broader cross-browser/assistive-technology review, HTTPS staging verification, backup/restore evidence, monitoring, CI verification on GitHub and demo seeding approval for the configured Atlas database. The frontend build currently emits a large-chunk advisory; optimize bundles when performance requirements are defined. Startup and request errors intentionally suppress raw driver messages to avoid leaking credentials; production diagnostics need a reviewed redacted logger.
-
 Read [verification evidence](docs/VERIFICATION.md), [architecture](docs/ARCHITECTURE.md), [operations](docs/OPERATIONS.md) and [product scope](docs/PRODUCT.md).
-
-## Confidentiality and ownership
-
-Confirm repository access, confidentiality, permitted use and IP transfer with Zartash before sharing source or granting access. This workspace currently has no Git metadata; ignore rules alone cannot establish whether secrets were tracked elsewhere.
 
 ## Workspace design and business filtering
 
